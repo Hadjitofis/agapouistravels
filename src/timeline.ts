@@ -149,8 +149,9 @@ export function buildTimeline(
 
   const allBounds = allPts.length ? boundsOf(allPts) : ([[-30, -30], [30, 50]] as [LngLat, LngLat]);
   const overview: Camera = {
-    center: allPts.length ? boundsCenter(allBounds) : [0, 20],
-    zoom: allPts.length > 1 ? fitZoom(allBounds, vw, vh, 0.14, s.stopZoom) : Math.min(s.stopZoom, 4),
+    center: allPts.length ? boundsCenter(allBounds) : [10, 25],
+    // No stops yet: show the whole world.
+    zoom: allPts.length > 1 ? fitZoom(allBounds, vw, vh, 0.14, s.stopZoom) : allPts.length ? Math.min(s.stopZoom, 4) : Math.max(0.3, Math.log2(vw / 512)),
     bearing: 0,
     pitch: s.camera === 'cinematic' ? Math.min(s.pitch, 30) : s.pitch * 0.5,
   };

@@ -767,3 +767,8 @@ document.fonts.load('600 16px "Noto Sans Variable"').then(() => draw()).catch(()
 
 // Dev-only handle for debugging in the console.
 if (import.meta.env.DEV) Object.assign(globalThis, { __tmv: { renderer, store } });
+
+// Trips are not kept between visits, so warn before closing with unsaved stops.
+window.addEventListener('beforeunload', (e) => {
+  if (store.project.waypoints.length && !exporting) e.preventDefault();
+});
