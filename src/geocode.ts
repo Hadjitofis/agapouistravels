@@ -248,7 +248,8 @@ export interface PlaceItem {
 /** Words accepted after a dash, e.g. "Sofia -train" or "Sofia - boat". */
 const MODE_WORDS: Record<string, TransportMode> = {
   plane: 'air', flight: 'air', fly: 'air', flying: 'air', air: 'air', airplane: 'air', aeroplane: 'air', aircraft: 'air',
-  car: 'car', drive: 'car', driving: 'car', road: 'car', bus: 'car', taxi: 'car', coach: 'car',
+  car: 'car', drive: 'car', driving: 'car', road: 'car', taxi: 'car',
+  bus: 'bus', coach: 'bus',
   train: 'train', rail: 'train', railway: 'train', metro: 'train',
   boat: 'sea', ship: 'sea', ferry: 'sea', sea: 'sea', cruise: 'sea', sail: 'sea',
   walk: 'walk', walking: 'walk', foot: 'walk', hike: 'walk', bike: 'walk', bicycle: 'walk', cycle: 'walk', cycling: 'walk',

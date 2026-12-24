@@ -1,6 +1,7 @@
 import {
   ArrowUpDown,
   Bike,
+  BusFront,
   Car,
   ChevronDown,
   Clapperboard,
@@ -14,6 +15,8 @@ import {
   Link,
   MapPin,
   MapPinPlus,
+  Maximize,
+  Minimize,
   Crosshair,
   Maximize2,
   Pause,
@@ -37,6 +40,7 @@ import {
 export const ICONS = {
   ArrowUpDown,
   Bike,
+  BusFront,
   Car,
   ChevronDown,
   Clapperboard,
@@ -50,6 +54,8 @@ export const ICONS = {
   Link,
   MapPin,
   MapPinPlus,
+  Maximize,
+  Minimize,
   Crosshair,
   Maximize2,
   Pause,

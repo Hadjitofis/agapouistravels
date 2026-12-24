@@ -60,9 +60,13 @@ function layoutStage() {
   if (exporting) return; // never resize mid-recording
   const s = store.project.settings;
   const [aw, ah] = s.aspect.split(':').map(Number);
-  const r = stage.getBoundingClientRect();
-  const maxW = Math.max(100, r.width - 28);
-  const maxH = Math.max(100, r.height - 4);
+  const cs = getComputedStyle(stage);
+  const padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+  const padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+  // On phones the stage takes its height from the video shape.
+  stage.style.setProperty('--ar', `${aw} / ${ah}`);
+  const maxW = Math.max(100, stage.clientWidth - padX);
+  const maxH = Math.max(100, stage.clientHeight - padY);
   let w = maxW;
   let hgt = (w * ah) / aw;
   if (hgt > maxH) {
@@ -504,11 +508,42 @@ document.addEventListener('keydown', (e) => {
     if (playing) pause();
     else play();
   } else if (e.key === 'Escape' && !exporting && !typing) {
-    if (!speedPop.hidden) {
+    if (document.body.classList.contains('theater')) setTheater(false);
+    else if (!speedPop.hidden) {
       speedPop.hidden = true;
       speedBtn.setAttribute('aria-expanded', 'false');
     } else setEditMode();
   }
+});
+
+// ---------------------------------------------------------------- full screen
+// A CSS "theater" mode (works everywhere, including iPhone), plus real full
+// screen and a landscape/portrait lock where the browser allows it.
+const fsBtn = $('#btn-fullscreen');
+function setTheater(on: boolean) {
+  if (document.body.classList.contains('theater') === on) return;
+  document.body.classList.toggle('theater', on);
+  fsBtn.innerHTML = iconSvg(on ? 'Minimize' : 'Maximize', 18);
+  fsBtn.title = on ? 'Exit full screen' : 'Full screen';
+  fsBtn.setAttribute('aria-label', fsBtn.title);
+  if (on) {
+    const [aw, ah] = store.project.settings.aspect.split(':').map(Number);
+    document.documentElement
+      .requestFullscreen?.()
+      .then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.(aw >= ah ? 'landscape' : 'portrait'))
+      .catch(() => undefined);
+  } else {
+    screen.orientation?.unlock?.();
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
+  }
+  requestAnimationFrame(() => {
+    layoutStage();
+    scheduleRebuild();
+  });
+}
+fsBtn.addEventListener('click', () => setTheater(!document.body.classList.contains('theater')));
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement) setTheater(false);
 });
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'travel-map';

@@ -1,4 +1,5 @@
 import { Map as MapLibreMap, type GeoJSONSource, type StyleSpecification } from 'maplibre-gl';
+import { easeInOut } from './geo';
 import { badgeImage, glyphImage, planeImage } from './icons';
 import { MAP_STYLES } from './state';
 import type { Frame, Timeline } from './timeline';
@@ -94,6 +95,7 @@ export class Renderer {
   private lastFrame: Frame | null = null;
   private targetWidth = 1920;
   private styleReady = false;
+  private lineOpacity = 1;
   /** Called after style (re)load so the app can redraw. */
   onStyleReady: () => void = () => {};
 
@@ -111,7 +113,11 @@ export class Renderer {
       // Allow the camera to sit on continuous (unwrapped) longitudes.
       renderWorldCopies: true,
     });
-    this.map.on('style.load', () => this.installLayers());
+    this.map.on('style.load', () => {
+      this.installLayers();
+      setTimeout(() => this.collapseAttribution(), 0);
+    });
+    this.map.once('load', () => this.collapseAttribution());
     this.map.on('error', (e) => console.warn('[map]', e.error?.message ?? e));
 
     this.overlay = document.createElement('canvas');
@@ -151,6 +157,13 @@ export class Renderer {
     this.map.setStyle(styleFor(id));
   }
 
+  /** MapLibre opens the compact credits on load; keep them behind the (i) button. */
+  private collapseAttribution() {
+    const el = this.map.getContainer().querySelector('.maplibregl-ctrl-attrib');
+    el?.classList.remove('maplibregl-compact-show');
+    el?.removeAttribute('open');
+  }
+
   setGlobe(on: boolean) {
     this.globe = on;
     if (this.styleReady) this.map.setProjection({ type: on ? 'globe' : 'mercator' });
@@ -176,7 +189,7 @@ export class Renderer {
         source: src,
         filter: ['==', ['get', 'dashed'], false],
         layout: { 'line-join': 'round', 'line-cap': 'round' },
-        paint: { 'line-color': '#ffffff', 'line-width': ['+', ['get', 'width'], 3], 'line-opacity': 0.85 },
+        paint: { 'line-color': '#ffffff', 'line-width': ['+', ['get', 'width'], 2], 'line-opacity': 0.85 },
       });
       m.addLayer({
         id: `${src}-solid`,
@@ -196,6 +209,7 @@ export class Renderer {
       });
     }
     this.staticKey = '';
+    this.lineOpacity = 1;
     this.styleReady = true;
     this.onStyleReady();
   }
@@ -205,7 +219,8 @@ export class Renderer {
     this.timeline = timeline;
     this.staticKey = '';
     if (this.styleReady) {
-      const future = project.settings.showFuturePath ? fadedRoute(timeline) : [];
+      // With "reveal at the end" nothing is drawn ahead of time either.
+      const future = project.settings.showFuturePath && !project.settings.routeAtEnd ? fadedRoute(timeline) : [];
       (this.map.getSource('trip-future') as GeoJSONSource | undefined)?.setData({
         type: 'FeatureCollection',
         features: future,
@@ -222,12 +237,22 @@ export class Renderer {
     if (this.styleReady) {
       const done: number[] = [];
       let active = -1;
+      // "Reveal at the end": no lines while travelling; the whole route fades
+      // in as the camera pulls back to the overview.
+      const atEnd = !!frame && !!this.project?.settings.routeAtEnd;
+      const reveal = atEnd ? easeInOut(Math.max(0, Math.min(1, (frame!.t - this.timeline.tripEnd) / this.timeline.pullBack))) : 1;
       segs.forEach((s, i) => {
         if (s.seg.mode === 'jump') return;
-        const p = frame ? frame.progress[i] : 1;
+        const p = atEnd ? (reveal > 0 ? 1 : 0) : frame ? frame.progress[i] : 1;
         if (p >= 1) done.push(i);
         else if (p > 0) active = i;
       });
+      if (reveal !== this.lineOpacity) {
+        this.lineOpacity = reveal;
+        this.map.setPaintProperty('trip-static-casing', 'line-opacity', 0.85 * reveal);
+        this.map.setPaintProperty('trip-static-solid', 'line-opacity', reveal);
+        this.map.setPaintProperty('trip-static-dashed', 'line-opacity', reveal);
+      }
       const key = done.join(',');
       if (key !== this.staticKey) {
         this.staticKey = key;

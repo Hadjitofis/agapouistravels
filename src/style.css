@@ -595,7 +595,10 @@ button {
   border-right: 0;
 }
 
-.mode-grid button:nth-child(n + 4) {
+/* "Skip ahead" fills the last row on its own */
+.mode-grid button:last-child {
+  grid-column: 1 / -1;
+  border-right: 0;
   border-bottom: 0;
 }
 
@@ -1621,6 +1624,64 @@ dialog::backdrop {
   font-family: var(--body);
 }
 
+/* ================================================================ full screen */
+.fs-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 5;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 3px;
+  background: rgba(29, 33, 36, 0.62);
+  color: #fff;
+}
+
+.fs-btn:hover {
+  background: rgba(29, 33, 36, 0.8);
+}
+
+.exporting .fs-btn {
+  display: none;
+}
+
+.theater .main {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  height: 100vh;
+  height: 100dvh;
+  background: #15191b;
+}
+
+.theater .toolbar,
+.theater .mode-badge {
+  display: none;
+}
+
+.theater .stage {
+  flex: 1;
+  padding: 0;
+  aspect-ratio: auto;
+  max-height: none;
+}
+
+.theater .map-box {
+  outline: 0;
+  border-radius: 0;
+}
+
+.theater .player {
+  margin-top: 0;
+}
+
+.theater .sidebar {
+  display: none;
+}
+
 /* ================================================================ responsive */
 @media (max-width: 900px) {
   #app {
@@ -1631,41 +1692,105 @@ dialog::backdrop {
 
   .main {
     order: -1;
-    height: 66vh;
-    height: 66dvh;
   }
 
   .sidebar {
     border-right: 0;
-    border-top: 1px solid var(--rule-strong);
     min-height: 60vh;
   }
 
+  /* one scrollable row of tools instead of three */
   .toolbar {
-    padding: 10px 12px 8px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 6px;
+    padding: 8px 10px;
+    scrollbar-width: none;
   }
 
+  .toolbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .toolbar .group {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .chip {
+    padding: 6px 10px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+
+  .aspect-switch button {
+    width: 34px;
+    height: 30px;
+  }
+
+  /* edge-to-edge map, as tall as the video shape allows */
   .stage {
-    padding: 0 12px;
+    flex: none;
+    padding: 0;
+    aspect-ratio: var(--ar, 16 / 9);
+    max-height: 72vh;
+    max-height: 72dvh;
+  }
+
+  .map-box {
+    outline: 0;
+    border-radius: 0;
+  }
+
+  .mode-badge {
+    font-size: 10.5px;
+    padding: 3px 7px;
   }
 
   .player {
-    padding: 10px 12px 12px;
+    margin-top: 0;
+    padding: 8px 10px 10px;
     gap: 8px;
-    flex-wrap: wrap;
   }
 
-  .scrub-wrap {
-    flex-basis: calc(100% - 60px);
+  .play {
+    width: 40px;
+    height: 40px;
   }
 
-  .speed {
-    margin-left: auto;
+  .speed-btn {
+    height: 40px;
+    min-width: 0;
+    padding: 0 8px;
+  }
+
+  .speed-btn .ic {
+    display: none;
+  }
+
+  .export-btn {
+    height: 40px;
+    padding: 0 12px;
+  }
+
+  .scrub-meta .link-btn {
+    display: none;
   }
 
   .handle,
   .remove {
     visibility: visible;
+  }
+}
+
+@media (max-width: 480px) {
+  .export-btn span {
+    display: none;
+  }
+
+  .speed-pop {
+    right: -50px;
+    width: min(290px, calc(100vw - 20px));
   }
 }
 

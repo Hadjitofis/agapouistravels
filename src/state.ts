@@ -5,6 +5,7 @@ import type { Project, Segment, TransportMode, VideoSettings, Waypoint } from '.
 export const MODE_INFO: Record<TransportMode, { label: string; verb: string; icon: IconName; color: string; dashed: boolean }> = {
   air: { label: 'Flight', verb: 'Fly', icon: 'Plane', color: '#540b0e', dashed: false },
   car: { label: 'Drive', verb: 'Drive', icon: 'Car', color: '#335c67', dashed: false },
+  bus: { label: 'Bus', verb: 'Ride', icon: 'BusFront', color: '#9e2a2b', dashed: false },
   train: { label: 'Train', verb: 'Train', icon: 'TrainFront', color: '#e09f3e', dashed: false },
   sea: { label: 'Boat', verb: 'Sail', icon: 'Ship', color: '#9e2a2b', dashed: false },
   walk: { label: 'Walk / Bike', verb: 'Walk', icon: 'Bike', color: '#335c67', dashed: false },
@@ -69,6 +70,7 @@ export const DEFAULT_SETTINGS: VideoSettings = {
   outro: 2.5,
   showLabels: true,
   showFuturePath: false,
+  routeAtEnd: true,
   showStats: true,
   labelTheme: 'light',
   bitrateMbps: 12,
@@ -84,13 +86,16 @@ export function makeWaypoint(p: Partial<Waypoint> & { lng: number; lat: number; 
   };
 }
 
+/** Default route line thickness, in video pixels at 1080p. */
+export const DEFAULT_WIDTH = 1.5;
+
 export function makeSegment(from: Waypoint, to: Waypoint | undefined, mode: TransportMode = 'air'): Segment {
   const info = MODE_INFO[mode];
   return {
     fromId: from.id,
     mode,
     color: info.color,
-    width: 4,
+    width: DEFAULT_WIDTH,
     dashed: info.dashed,
     duration: 2,
     autoDuration: true,
@@ -110,7 +115,7 @@ function demoProject(): Project {
   segs[w[0].id] = makeSegment(w[0], w[1], 'car');
   segs[w[1].id] = makeSegment(w[1], w[2], 'train');
   segs[w[2].id] = makeSegment(w[2], w[3], 'air');
-  return { version: 3, waypoints: w, segments: segs, settings: { ...DEFAULT_SETTINGS, title: 'Europe → America' } };
+  return { version: 4, waypoints: w, segments: segs, settings: { ...DEFAULT_SETTINGS, title: 'Europe → America' } };
 }
 
 /** Make any partial / older project well-formed. */
@@ -139,13 +144,16 @@ export function normalize(p: Partial<Project>): Project {
         if (LEGACY_DEFAULT_COLORS.has(sg.color.toLowerCase())) sg.color = MODE_INFO[sg.mode].color;
         sg.dashed = false;
       }
+      // v4: much thinner lines; the old 4px default becomes the new default.
+      if ((p.version ?? 1) < 4 && segments[w.id].width === 4) segments[w.id].width = DEFAULT_WIDTH;
+      if (!MODE_INFO[segments[w.id].mode]) segments[w.id].mode = 'air';
     } else segments[w.id] = makeSegment(w, next);
   });
   const { pace, ...settings } = { ...DEFAULT_SETTINGS, ...(p.settings ?? {}) } as VideoSettings & { pace?: number };
   // The old "pace" setting becomes the overall speed.
   if (p.settings && (p.settings as { speed?: number }).speed === undefined && pace) settings.speed = pace;
   settings.speed = Math.max(SPEED_MIN, Math.min(SPEED_MAX, +settings.speed || 1));
-  return { version: 3, waypoints, segments, settings };
+  return { version: 4, waypoints, segments, settings };
 }
 
 type Listener = (p: Project, opts: { structural: boolean }) => void;
@@ -168,7 +176,7 @@ class Store {
     } catch {
       loaded = null;
     }
-    this.project = loaded ?? { version: 3, waypoints: [], segments: {}, settings: { ...DEFAULT_SETTINGS } };
+    this.project = loaded ?? { version: 4, waypoints: [], segments: {}, settings: { ...DEFAULT_SETTINGS } };
   }
 
   subscribe(fn: Listener): () => void {

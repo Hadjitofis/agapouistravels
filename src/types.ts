@@ -1,6 +1,6 @@
 export type LngLat = [number, number];
 
-export type TransportMode = 'air' | 'car' | 'train' | 'sea' | 'walk' | 'jump';
+export type TransportMode = 'air' | 'car' | 'bus' | 'train' | 'sea' | 'walk' | 'jump';
 
 /** How a segment's path is produced. `auto` picks per mode (road routing for car/walk, arcs for air...). */
 export type PathSource = 'auto' | 'straight' | 'custom';
@@ -50,6 +50,8 @@ export interface VideoSettings {
   outro: number;
   showLabels: boolean;
   showFuturePath: boolean;
+  /** Keep the route hidden while travelling and reveal it in the final overview. */
+  routeAtEnd: boolean;
   showStats: boolean;
   labelTheme: 'light' | 'dark';
   bitrateMbps: number;
@@ -58,7 +60,7 @@ export interface VideoSettings {
 }
 
 export interface Project {
-  version: 3;
+  version: 4;
   waypoints: Waypoint[];
   segments: Record<string, Segment>;
   settings: VideoSettings;

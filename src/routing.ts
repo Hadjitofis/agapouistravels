@@ -101,7 +101,7 @@ export async function fetchRoute(profile: 'car' | 'walk', a: LngLat, b: LngLat):
 
 export function routingProfile(seg: Segment): 'car' | 'walk' | null {
   if (seg.pathSource !== 'auto') return null;
-  if (seg.mode === 'car') return 'car';
+  if (seg.mode === 'car' || seg.mode === 'bus') return 'car';
   if (seg.mode === 'walk') return 'walk';
   return null;
 }

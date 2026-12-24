@@ -65,6 +65,10 @@ export interface Timeline {
   /** Intro length after the speed setting is applied. */
   intro: number;
   overview: Camera;
+  /** When the last stop is reached and the camera starts pulling back. */
+  tripEnd: number;
+  /** How long the camera takes to pull back to the overview. */
+  pullBack: number;
   totalDistance: number;
   frameAt(t: number): Frame;
 }
@@ -146,6 +150,7 @@ export function buildTimeline(
 
   const tripEnd = t;
   const duration = tripEnd + outro;
+  const pullBack = Math.max(0.01, Math.min(2 / speed, outro * 0.6));
 
   const allBounds = allPts.length ? boundsOf(allPts) : ([[-30, -30], [30, 50]] as [LngLat, LngLat]);
   const overview: Camera = {
@@ -180,7 +185,7 @@ export function buildTimeline(
       return mixCam(overview, stopCams[0], easeInOut((time - introSplit) / (intro - introSplit)));
     }
     if (time >= tripEnd) {
-      const k = clamp01((time - tripEnd) / Math.max(0.01, Math.min(2 / speed, outro * 0.6)));
+      const k = clamp01((time - tripEnd) / pullBack);
       return mixCam(stopCams[stopCams.length - 1], overview, easeInOut(k));
     }
     if (segIndex >= 0) {
@@ -263,5 +268,5 @@ export function buildTimeline(
     };
   }
 
-  return { stops, segments, duration, intro, overview, totalDistance, frameAt };
+  return { stops, segments, duration, intro, overview, tripEnd, pullBack, totalDistance, frameAt };
 }

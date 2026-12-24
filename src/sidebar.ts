@@ -592,8 +592,8 @@ function legRow(p: Project, seg: Segment, hooks: SidebarHooks): HTMLElement {
               { class: 'range-line', style: 'flex:1' },
               h('input', {
                 type: 'range',
-                min: 2,
-                max: 10,
+                min: 0.5,
+                max: 8,
                 step: 0.5,
                 value: seg.width,
                 title: 'Thickness',
@@ -608,7 +608,7 @@ function legRow(p: Project, seg: Segment, hooks: SidebarHooks): HTMLElement {
           ),
         )
       : h('p', { class: 'hint' }, 'The camera moves straight to the next stop without drawing a line.'),
-    seg.mode === 'car' || seg.mode === 'walk' || seg.track
+    seg.mode === 'car' || seg.mode === 'bus' || seg.mode === 'walk' || seg.track
       ? h(
           'div',
           {},
@@ -616,7 +616,7 @@ function legRow(p: Project, seg: Segment, hooks: SidebarHooks): HTMLElement {
           toggle(
             [
               ...(seg.track ? ([['custom', 'GPS track']] as [string, string][]) : []),
-              ['auto', seg.mode === 'walk' ? 'Follow paths' : seg.mode === 'car' ? 'Follow roads' : 'Natural'],
+              ['auto', seg.mode === 'walk' ? 'Follow paths' : seg.mode === 'car' || seg.mode === 'bus' ? 'Follow roads' : 'Natural'],
               ['straight', 'Straight line'],
             ],
             seg.pathSource,
@@ -693,7 +693,7 @@ export function renderVideoSettings(s: VideoSettings) {
     ['overview', 'Overview', 'Whole route, camera stays still'],
   ];
 
-  const switchRow = (k: 'globe' | 'showLabels' | 'showStats' | 'showFuturePath', label: string) =>
+  const switchRow = (k: 'globe' | 'showLabels' | 'showStats' | 'showFuturePath' | 'routeAtEnd', label: string) =>
     h('label', { class: 'switch-row' }, h('span', {}, label), h('input', { type: 'checkbox', class: 'switch', checked: s[k], onchange: (e: Event) => set(k, (e.target as HTMLInputElement).checked) }));
 
   const range = (k: 'pitch' | 'stopZoom' | 'intro' | 'outro' | 'bitrateMbps', label: string, min: number, max: number, step: number, unit = '') => {
@@ -802,6 +802,7 @@ export function renderVideoSettings(s: VideoSettings) {
       null,
       switchRow('showLabels', 'Show place names'),
       switchRow('showStats', 'Show distance travelled'),
+      switchRow('routeAtEnd', 'Reveal the route lines only at the end'),
       switchRow('showFuturePath', 'Show the route ahead, fading towards the end'),
       h(
         'label',
