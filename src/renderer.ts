@@ -4,7 +4,7 @@ import { MAP_STYLES } from './state';
 import type { Frame, Timeline } from './timeline';
 import type { LngLat, Project } from './types';
 
-export const FONT = '"Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif';
+export const FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 
@@ -257,7 +257,7 @@ export class Renderer {
       const lab = frame ? frame.labels[i] : { alpha: 1, pop: 1 };
       if (lab.alpha <= 0 || !this.visible(st.pos)) return;
       const pt = this.map.project(st.pos as [number, number]);
-      const color = this.timeline.segments[Math.min(i, this.timeline.segments.length - 1)]?.seg.color ?? '#ef4b5c';
+      const color = this.timeline.segments[Math.min(i, this.timeline.segments.length - 1)]?.seg.color ?? '#540b0e';
       ctx.globalAlpha = lab.alpha;
       const r = u * 0.95 * (0.4 + 0.6 * easeOutBack(lab.pop));
       ctx.beginPath();

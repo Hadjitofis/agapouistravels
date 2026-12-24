@@ -58,7 +58,7 @@ export interface VideoSettings {
 }
 
 export interface Project {
-  version: 1;
+  version: 2;
   waypoints: Waypoint[];
   segments: Record<string, Segment>;
   settings: VideoSettings;

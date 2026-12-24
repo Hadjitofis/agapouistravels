@@ -1,4 +1,3 @@
-import '@fontsource-variable/plus-jakarta-sans';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import { Marker, setWorkerUrl } from 'maplibre-gl';
@@ -319,6 +318,10 @@ function fitAll() {
   const c = timeline.overview;
   renderer.map.easeTo({ center: c.center, zoom: c.zoom, bearing: 0, pitch: 0, duration: 600 });
 }
+window.addEventListener('tmv:fit', () => {
+  setEditMode();
+  setTimeout(fitAll, 30);
+});
 $('#btn-fit').addEventListener('click', () => {
   setEditMode();
   fitAll();
@@ -698,8 +701,6 @@ store.subscribe((p, { structural }) => {
 // ---------------------------------------------------------------- boot
 initSearch();
 hydrateIcons();
-// Redraw canvas text once the bundled font is ready.
-document.fonts.load('700 16px "Plus Jakarta Sans Variable"').then(() => draw()).catch(() => undefined);
 (async () => {
   await loadFromHash();
   const p = store.project;

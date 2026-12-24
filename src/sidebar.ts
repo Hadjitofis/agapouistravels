@@ -1,9 +1,11 @@
-import { $, debounce, h } from './dom';
+import { $, debounce, h, toast } from './dom';
 import {
   citiesInCountry,
   coordResult,
   isExactCountry,
+  resolvePlaceOffline,
   searchCountries,
+  splitPlaceList,
   searchNominatim,
   searchOffline,
   type CountryHit,
@@ -160,7 +162,25 @@ export function initSearch() {
   input.addEventListener('input', () => {
     ctl?.abort();
     expanded = null;
-    build(input.value.trim());
+    const q = input.value.trim();
+    const parts = splitPlaceList(q);
+    if (parts.length > 1) {
+      items = [{ kind: 'status', text: `Press Enter to add ${parts.length} places: ${parts.join(', ')}` }];
+      return render();
+    }
+    build(q);
+  });
+
+  // Pasting several lines (or a comma list) adds every place at once.
+  input.addEventListener('paste', (e) => {
+    const text = e.clipboardData?.getData('text') ?? '';
+    const parts = splitPlaceList(text);
+    if (parts.length < 2) return;
+    e.preventDefault();
+    input.value = '';
+    items = [];
+    render();
+    addPlaceList(parts);
   });
 
   input.addEventListener('keydown', (e) => {
@@ -168,7 +188,15 @@ export function initSearch() {
     const pos = sel.indexOf(active);
     if (e.key === 'ArrowDown') active = sel[Math.min(sel.length - 1, pos + 1)] ?? active;
     else if (e.key === 'ArrowUp') active = sel[Math.max(0, pos - 1)] ?? active;
-    else if (e.key === 'Enter' && items[active]) {
+    else if (e.key === 'Enter' && splitPlaceList(input.value).length > 1) {
+      e.preventDefault();
+      const parts = splitPlaceList(input.value);
+      input.value = '';
+      items = [];
+      render();
+      addPlaceList(parts);
+      return;
+    } else if (e.key === 'Enter' && items[active]) {
       e.preventDefault();
       activate(items[active]);
       return;
@@ -181,6 +209,46 @@ export function initSearch() {
   });
   input.addEventListener('blur', () => setTimeout(() => (list.hidden = true), 150));
   input.addEventListener('focus', () => items.length && render());
+}
+
+/** Append places in order; names not in the offline list are looked up online (≤ 1 request / second). */
+async function addPlaceList(names: string[]) {
+  const found: (GeoResult | null)[] = names.map((n) => resolvePlaceOffline(n));
+  const missing = names.filter((_, i) => !found[i]);
+  if (missing.length) toast(`Looking up ${missing.length} place${missing.length === 1 ? '' : 's'} online…`, 4000);
+  for (let i = 0; i < names.length; i++) {
+    if (found[i]) continue;
+    try {
+      found[i] = (await searchNominatim(names[i]))[0] ?? null;
+    } catch {
+      found[i] = null;
+    }
+  }
+  const places = found.filter((r): r is GeoResult => !!r);
+  if (places.length) {
+    store.update(
+      (p) => {
+        for (const r of places) {
+          const w = makeWaypoint({ name: r.name, lng: r.lng, lat: r.lat });
+          const last = p.waypoints[p.waypoints.length - 1];
+          if (last) {
+            const prevMode = p.waypoints.length > 1 ? p.segments[p.waypoints[p.waypoints.length - 2].id]?.mode : undefined;
+            p.segments[last.id] = makeSegment(last, w, prevMode ?? 'air');
+          }
+          p.waypoints.push(w);
+        }
+      },
+      { structural: true },
+    );
+  }
+  const failed = names.filter((_, i) => !found[i]);
+  toast(
+    failed.length
+      ? `Added ${places.length} of ${names.length} places. Couldn't find: ${failed.join(', ')}`
+      : `Added ${places.length} places to your trip.`,
+    failed.length ? 7000 : 3000,
+  );
+  window.dispatchEvent(new CustomEvent('tmv:fit'));
 }
 
 // ================================================================ journey list

@@ -3,16 +3,28 @@ import type { IconName } from './icons';
 import type { Project, Segment, TransportMode, VideoSettings, Waypoint } from './types';
 
 export const MODE_INFO: Record<TransportMode, { label: string; verb: string; icon: IconName; color: string; dashed: boolean }> = {
-  air: { label: 'Flight', verb: 'Fly', icon: 'Plane', color: '#ef4b5c', dashed: true },
-  car: { label: 'Drive', verb: 'Drive', icon: 'Car', color: '#2f7cf6', dashed: false },
-  train: { label: 'Train', verb: 'Train', icon: 'TrainFront', color: '#8b5cf6', dashed: false },
-  sea: { label: 'Boat', verb: 'Sail', icon: 'Ship', color: '#0ea5b7', dashed: true },
-  walk: { label: 'Walk / Bike', verb: 'Walk', icon: 'Bike', color: '#22a35a', dashed: true },
+  air: { label: 'Flight', verb: 'Fly', icon: 'Plane', color: '#540b0e', dashed: false },
+  car: { label: 'Drive', verb: 'Drive', icon: 'Car', color: '#335c67', dashed: false },
+  train: { label: 'Train', verb: 'Train', icon: 'TrainFront', color: '#e09f3e', dashed: false },
+  sea: { label: 'Boat', verb: 'Sail', icon: 'Ship', color: '#9e2a2b', dashed: false },
+  walk: { label: 'Walk / Bike', verb: 'Walk', icon: 'Bike', color: '#335c67', dashed: false },
   jump: { label: 'Skip ahead', verb: 'Skip', icon: 'Sparkles', color: '#9ca3af', dashed: false },
 };
 
+/** Brand palette: Night Bordeaux, Brown Red, Honey Bronze, Dark Slate Grey, Vanilla Custard. */
+export const PALETTE = {
+  nightBordeaux: '#540b0e',
+  brownRed: '#9e2a2b',
+  honeyBronze: '#e09f3e',
+  darkSlateGrey: '#335c67',
+  vanillaCustard: '#fff3b0',
+};
+
 /** Route colour presets offered in the editor. */
-export const COLOR_PRESETS = ['#ef4b5c', '#f59e0b', '#22a35a', '#0ea5b7', '#2f7cf6', '#8b5cf6', '#ec4899', '#111827'];
+export const COLOR_PRESETS = ['#540b0e', '#9e2a2b', '#e09f3e', '#335c67', '#fff3b0', '#1b1f2a'];
+
+/** Default colours used before the palette change, so old trips can be migrated. */
+const LEGACY_DEFAULT_COLORS = new Set(['#ef4b5c', '#e8505b', '#2f7cf6', '#2f80ed', '#8b5cf6', '#9b51e0', '#0ea5b7', '#00a3c4', '#22a35a', '#27ae60', '#999999']);
 
 export const PACES: { value: number; label: string }[] = [
   { value: 0.7, label: 'Relaxed' },
@@ -100,7 +112,7 @@ function demoProject(): Project {
   segs[w[0].id] = makeSegment(w[0], w[1], 'car');
   segs[w[1].id] = makeSegment(w[1], w[2], 'train');
   segs[w[2].id] = makeSegment(w[2], w[3], 'air');
-  return { version: 1, waypoints: w, segments: segs, settings: { ...DEFAULT_SETTINGS, title: 'Europe → America' } };
+  return { version: 2, waypoints: w, segments: segs, settings: { ...DEFAULT_SETTINGS, title: 'Europe → America' } };
 }
 
 /** Make any partial / older project well-formed. */
@@ -108,6 +120,7 @@ export function normalize(p: Partial<Project>): Project {
   const waypoints = (p.waypoints ?? [])
     .filter((w) => Number.isFinite(w?.lng) && Number.isFinite(w?.lat))
     .map(({ id, name, label, lng, lat, dwell }) => ({ id, name, label: label ?? name, lng, lat, dwell: dwell ?? 1 }));
+  const legacy = (p.version ?? 1) < 2;
   const segments: Record<string, Segment> = {};
   waypoints.forEach((w, i) => {
     const next = waypoints[i + 1];
@@ -121,9 +134,15 @@ export function normalize(p: Partial<Project>): Project {
         autoDuration: existing.autoDuration ?? true,
         fromId: w.id,
       };
+      if (legacy) {
+        // v1 → v2: palette colours and solid lines by default.
+        const sg = segments[w.id];
+        if (LEGACY_DEFAULT_COLORS.has(sg.color.toLowerCase())) sg.color = MODE_INFO[sg.mode].color;
+        sg.dashed = false;
+      }
     } else segments[w.id] = makeSegment(w, next);
   });
-  return { version: 1, waypoints, segments, settings: { ...DEFAULT_SETTINGS, ...(p.settings ?? {}) } };
+  return { version: 2, waypoints, segments, settings: { ...DEFAULT_SETTINGS, ...(p.settings ?? {}) } };
 }
 
 type Listener = (p: Project, opts: { structural: boolean }) => void;

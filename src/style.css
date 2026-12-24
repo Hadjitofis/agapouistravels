@@ -1,15 +1,22 @@
 :root {
-  --bg: #f4f2ee;
+  /* palette */
+  --night-bordeaux: #540b0e;
+  --brown-red: #9e2a2b;
+  --honey-bronze: #e09f3e;
+  --dark-slate: #335c67;
+  --vanilla: #fff3b0;
+
+  --bg: #f7f3ea;
   --surface: #ffffff;
-  --surface-2: #f7f6f3;
-  --line: #e8e5df;
-  --line-strong: #d9d5cd;
-  --text: #1b1f2a;
-  --muted: #6b7180;
-  --faint: #9aa0ad;
-  --accent: #ef4b5c;
-  --accent-soft: #fdecee;
-  --accent-ink: #c8283a;
+  --surface-2: #faf7f0;
+  --line: #ebe4d6;
+  --line-strong: #dcd2bf;
+  --text: #1f2326;
+  --muted: #5f6b70;
+  --faint: #98a1a5;
+  --accent: var(--night-bordeaux);
+  --accent-soft: #f6e9e4;
+  --accent-ink: var(--brown-red);
   --ok: #1f9d55;
   --warn: #c77700;
   --radius: 14px;
@@ -17,7 +24,7 @@
   --shadow: 0 1px 2px rgba(27, 31, 42, 0.05), 0 6px 20px rgba(27, 31, 42, 0.06);
   --shadow-lg: 0 20px 50px rgba(27, 31, 42, 0.16);
   --sidebar: 400px;
-  font-family: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Helvetica Neue', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   color-scheme: light;
 }
 
@@ -84,11 +91,11 @@ button {
   width: 38px;
   height: 38px;
   border-radius: 12px;
-  background: linear-gradient(135deg, #ff7a6b, var(--accent));
-  color: #fff;
+  background: linear-gradient(135deg, var(--brown-red), var(--night-bordeaux));
+  color: var(--vanilla);
   display: grid;
   place-items: center;
-  box-shadow: 0 6px 14px rgba(239, 75, 92, 0.35);
+  box-shadow: 0 6px 14px rgba(84, 11, 14, 0.3);
 }
 
 .brand-title {
@@ -402,7 +409,7 @@ button {
   height: 30px;
   border-radius: 50%;
   background: var(--accent);
-  color: #fff;
+  color: var(--vanilla);
   font-size: 13px;
   font-weight: 800;
   display: grid;
@@ -498,7 +505,7 @@ button {
   left: 32px;
   top: 0;
   bottom: 0;
-  border-left: 2.5px dashed var(--line-strong);
+  border-left: 2px solid var(--line-strong);
 }
 
 .leg-pill {
@@ -550,11 +557,11 @@ button {
 }
 
 .leg-status.loading {
-  color: #2f7cf6;
+  color: var(--dark-slate);
 }
 
 .leg-status.fallback {
-  color: var(--warn);
+  color: var(--honey-bronze);
 }
 
 .leg-editor {
@@ -630,7 +637,7 @@ button {
 .swatch-custom {
   position: relative;
   overflow: hidden;
-  background: conic-gradient(#ef4b5c, #f59e0b, #22a35a, #0ea5b7, #2f7cf6, #8b5cf6, #ec4899, #ef4b5c);
+  background: conic-gradient(#ef4444, #f59e0b, #22c55e, #06b6d4, #3b82f6, #a855f7, #ec4899, #ef4444);
 }
 
 .swatch-custom input {
@@ -660,7 +667,7 @@ button {
 }
 
 .seg-toggle button.on {
-  background: var(--text);
+  background: var(--dark-slate);
   color: #fff;
 }
 
@@ -849,6 +856,7 @@ input[type='range'] {
 .opt-card.on {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
+  background: #fffbe6;
 }
 
 .opt-card b {
@@ -1044,8 +1052,8 @@ details.advanced[open] summary .ic {
 }
 
 .chip.on {
-  background: var(--text);
-  border-color: var(--text);
+  background: var(--dark-slate);
+  border-color: var(--dark-slate);
   color: #fff;
 }
 
@@ -1058,8 +1066,8 @@ details.advanced[open] summary .ic {
 }
 
 .chip.toggle:has(input:checked) {
-  background: var(--text);
-  border-color: var(--text);
+  background: var(--dark-slate);
+  border-color: var(--dark-slate);
   color: #fff;
 }
 
@@ -1166,7 +1174,7 @@ details.advanced[open] summary .ic {
   height: 16px;
   transform: rotate(45deg);
   background: #fff;
-  border: 3.5px solid #0ea5b7;
+  border: 3.5px solid var(--brown-red);
   border-radius: 3px;
   box-shadow: 0 2px 8px rgba(27, 31, 42, 0.35);
   cursor: grab;
@@ -1193,7 +1201,7 @@ details.advanced[open] summary .ic {
   height: 48px;
   border-radius: 50%;
   border: 0;
-  background: var(--text);
+  background: var(--dark-slate);
   color: #fff;
   display: grid;
   place-items: center;
@@ -1251,7 +1259,7 @@ details.advanced[open] summary .ic {
   font-weight: 700;
   text-decoration: none;
   cursor: pointer;
-  box-shadow: 0 8px 18px rgba(239, 75, 92, 0.3);
+  box-shadow: 0 8px 18px rgba(84, 11, 14, 0.25);
   white-space: nowrap;
 }
 
@@ -1287,7 +1295,7 @@ dialog {
 }
 
 dialog::backdrop {
-  background: rgba(27, 31, 42, 0.45);
+  background: rgba(31, 35, 38, 0.45);
   backdrop-filter: blur(3px);
 }
 
@@ -1381,7 +1389,7 @@ dialog::backdrop {
   height: 100%;
   width: 0;
   border-radius: 999px;
-  background: linear-gradient(90deg, #ff7a6b, var(--accent));
+  background: linear-gradient(90deg, var(--honey-bronze), var(--night-bordeaux));
   transition: width 0.15s;
 }
 
@@ -1422,7 +1430,7 @@ dialog::backdrop {
   bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
-  background: var(--text);
+  background: var(--dark-slate);
   color: #fff;
   padding: 12px 18px;
   border-radius: 12px;

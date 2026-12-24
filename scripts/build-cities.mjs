@@ -132,10 +132,10 @@ for (const a of airports) {
   }
 }
 
-// Compact tuple: [name, asciiName|"", countryCode, lat, lng, population, "IATA IATA"|""]
+// Compact tuple: [name, asciiName|"", countryCode, lat, lng, population, "IATA IATA"|"", isCapital 1|0]
 const out = [...picked.values()]
   .sort((a, b) => b.pop - a.pop)
-  .map((c) => [c.name, c.ascii && c.ascii !== c.name ? c.ascii : '', c.cc, c.lat, c.lng, c.pop, [...c.iata].join(' ')]);
+  .map((c) => [c.name, c.ascii && c.ascii !== c.name ? c.ascii : '', c.cc, c.lat, c.lng, c.pop, [...c.iata].join(' '), c.code === 'PPLC' ? 1 : 0]);
 
 writeFileSync(new URL('../src/data/cities.json', import.meta.url), JSON.stringify(out));
 console.log(`Wrote ${out.length} cities (${airports.length} airports: ${matched} matched to cities, ${synthetic} placed at the airport)`);

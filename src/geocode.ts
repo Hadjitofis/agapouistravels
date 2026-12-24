@@ -2,7 +2,7 @@ import citiesRaw from './data/cities.json';
 import { parseCoords } from './geo';
 import type { GeoResult } from './types';
 
-type CityTuple = [name: string, ascii: string, cc: string, lat: number, lng: number, pop: number, iata: string];
+type CityTuple = [name: string, ascii: string, cc: string, lat: number, lng: number, pop: number, iata: string, capital: 0 | 1];
 const cities = citiesRaw as CityTuple[];
 
 const regionNames = (() => {
@@ -202,6 +202,44 @@ export function coordResult(q: string): GeoResult | null {
     cc: '',
     source: 'coords',
   };
+}
+
+/** A country's capital (or its biggest bundled city if no capital is listed). */
+export function capitalOf(cc: string): GeoResult | null {
+  const list = countryCities.get(cc);
+  if (!list?.length) return null;
+  return toResult(list.find((c) => c[7]) ?? list[0]);
+}
+
+/** Split pasted text into place names: one per line, or separated by commas / semicolons. */
+export function splitPlaceList(text: string): string[] {
+  const t = text.trim();
+  if (!t) return [];
+  // A single "lat, lng" pair is one place, not two.
+  if (!/[\n;]/.test(t) && parseCoords(t)) return [t];
+  const parts = /[\n;]/.test(t) ? t.split(/[\n;]+/) : t.split(',');
+  return parts
+    .map((p) => p.replace(/^\s*(?:[-*•·]|\d+[.)])\s*/, '').trim()) // drop bullets / numbering
+    .filter(Boolean);
+}
+
+/**
+ * Resolve one name from a pasted list without the network:
+ * coordinates, then a country (placed at its capital), then the best city match.
+ */
+export function resolvePlaceOffline(q: string): GeoResult | null {
+  const c = coordResult(q);
+  if (c) return c;
+  const exactCountry = searchCountries(q).find((k) => isExactCountry(q, k.cc));
+  if (exactCountry) {
+    const cap = capitalOf(exactCountry.cc);
+    if (cap) return { ...cap, name: cap.name, detail: `Capital of ${exactCountry.name}` };
+  }
+  const f = fold(q);
+  const hit = searchOffline(q, 1)[0];
+  // Only accept confident matches (exact name or airport code / clear prefix).
+  if (hit && (fold(hit.name) === f || f.length >= 4)) return hit;
+  return null;
 }
 
 /** Nearest bundled city to a point (used to name imported / dropped points). */
