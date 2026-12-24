@@ -5,7 +5,8 @@ Turn a list of stops into an animated travel-route map video, entirely in the br
 ## Features
 
 - **Route editor:** search for stops by city, airport code (e.g. `LHR`) or country. About 3,500 bundled cities work offline and instantly: the largest cities, every capital, and every city with a scheduled-service airport. Typing a country lists all of its cities. Paste a list of places (one per line, or separated by commas) to add them all at once. Countries in a list are placed at their capital. Nominatim is the online fallback, and you can also type `lat, lng` or tap the map. Drag to reorder. Each stop has a name and a stay duration.
-- **Per-segment transport:** Air (great-circle arc), Car (OSRM road route), Train, Sea/Boat (a smooth curve with draggable ◆ bend points), Walk/Bike (FOSSGIS foot routing), and Jump (camera only, no line). Each segment has its own colour, width and dash style. Travel time is set automatically from distance on a compressed (logarithmic) scale, so 100 km and 400 km take about the same time. You can also set it by hand, and a global pace setting (Relaxed / Normal / Fast) speeds everything up or slows it down.
+- **Per-segment transport:** Air (great-circle arc), Car (OSRM road route), Train, Sea/Boat (a smooth curve with draggable ◆ bend points), Walk/Bike (FOSSGIS foot routing), and Jump (camera only, no line). Each segment has its own colour, width and dash style. Travel time is set automatically from distance on a compressed (logarithmic) scale, so 100 km and 400 km take about the same time. You can also set it by hand.
+- **Playback speed:** the speed button next to *Create video* has presets for 0.5×, 1×, 1.5× and 2×, plus a slider for anything in between. It scales the whole video (travel, stays, intro and ending), shows the new video length, and is saved with the project and in share links.
 - **GPS import:** `.gpx`, `.kml`, `.tcx` and `.geojson`, parsed client-side. Tracks become segments with a custom path. Waypoints become stops. You can also drag files onto the window.
 - **Video settings:** 16:9, 9:16, 1:1 and 4:5 at 720p/1080p/1440p and 24/30/60 fps. Nine free map styles, an optional globe projection, and three camera modes (follow, cinematic, overview). There's a title card, animated labels and a distance counter.
 - **Export:**
@@ -45,7 +46,7 @@ These are community services. Follow their usage policies, and for heavy traffic
 ## Data & licences
 
 - `src/data/cities.json` is built from [GeoNames](https://www.geonames.org) `cities15000` (CC BY 4.0) and [OurAirports](https://ourairports.com/data/) `airports.csv` (public domain). Rebuild it with `npm run cities -- /path/to/cities15000.txt /path/to/airports.csv 1000`.
-- The whole site and the video text use Noto Sans (OFL), the map's own label font, self-hosted via `@fontsource-variable/noto-sans`. The icons are [Lucide](https://lucide.dev) (ISC).
+- The whole site and the video text use Noto Sans (OFL), the map's own label font, self-hosted via `@fontsource-variable/noto-sans`. The icons are [Lucide](https://lucide.dev) (ISC). Headings use the condensed heavy cut of the same variable font (width axis), and the body text uses the regular width.
 - Colour palette: Night Bordeaux `#540b0e` (main), Brown Red `#9e2a2b`, Honey Bronze `#e09f3e`, Dark Slate Grey `#335c67`, Vanilla Custard `#fff3b0`.
 - `@ffmpeg/core` is GPL-2.0-or-later and is only downloaded when MP4 conversion is used. MapLibre GL JS is BSD-3-Clause. `@tmcw/togeojson` is BSD-2-Clause. `mediabunny` is MPL-2.0.
 

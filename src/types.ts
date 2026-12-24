@@ -53,8 +53,8 @@ export interface VideoSettings {
   showStats: boolean;
   labelTheme: 'light' | 'dark';
   bitrateMbps: number;
-  /** Animation pace multiplier: >1 is faster. */
-  pace: number;
+  /** Playback speed of the whole video (0.5–2): 2 = twice as fast / half as long. */
+  speed: number;
 }
 
 export interface Project {

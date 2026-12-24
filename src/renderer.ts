@@ -373,7 +373,7 @@ export class Renderer {
     }
 
     // --- distance counter ---
-    if (s.showStats && frame.t > s.intro * 0.5) {
+    if (s.showStats && frame.t > this.timeline.intro * 0.5) {
       const km = frame.distance / 1000;
       const txt = `${km < 100 ? km.toFixed(1) : Math.round(km).toLocaleString('en-US')} km`;
       const fs = u * 3.1;

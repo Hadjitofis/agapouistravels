@@ -62,6 +62,8 @@ export interface Timeline {
   stops: BuiltStop[];
   segments: BuiltSegment[];
   duration: number;
+  /** Intro length after the speed setting is applied. */
+  intro: number;
   overview: Camera;
   totalDistance: number;
   frameAt(t: number): Frame;
@@ -99,7 +101,11 @@ export function buildTimeline(
   const segments: BuiltSegment[] = [];
 
   // Keep longitudes continuous along the whole trip so the camera never spins around the globe.
-  let t = s.intro;
+  // Speed scales every part of the video: intro, stays, travel and ending.
+  const speed = Math.max(0.25, Math.min(4, s.speed || 1));
+  const intro = s.intro / speed;
+  const outro = s.outro / speed;
+  let t = intro;
   let lngOffset = 0;
   let totalDistance = 0;
   const allPts: LngLat[] = [];
@@ -107,7 +113,7 @@ export function buildTimeline(
   waypoints.forEach((wp, i) => {
     const pos: LngLat = [wp.lng + lngOffset, wp.lat];
     const arrive = t;
-    t += Math.max(0, wp.dwell);
+    t += Math.max(0, wp.dwell) / speed;
     stops.push({ wp, pos, arrive, leave: t });
     allPts.push(pos);
     const next = waypoints[i + 1];
@@ -121,7 +127,7 @@ export function buildTimeline(
     lngOffset = Math.round((endLng - next.lng) / 360) * 360;
     const path = new Path(pts);
     const b = path.bounds();
-    const dur = seg.autoDuration ? autoTravelSeconds(path.length, s.pace) : Math.max(0.2, seg.duration);
+    const dur = (seg.autoDuration ? autoTravelSeconds(path.length) : Math.max(0.2, seg.duration)) / speed;
     segments.push({
       seg,
       from: wp,
@@ -139,7 +145,7 @@ export function buildTimeline(
   });
 
   const tripEnd = t;
-  const duration = tripEnd + s.outro;
+  const duration = tripEnd + outro;
 
   const allBounds = allPts.length ? boundsOf(allPts) : ([[-30, -30], [30, 50]] as [LngLat, LngLat]);
   const overview: Camera = {
@@ -167,13 +173,13 @@ export function buildTimeline(
 
   function cameraAt(time: number, segIndex: number, p: number): Camera {
     if (s.camera === 'overview' || !stops.length) return overview;
-    const introSplit = s.intro * 0.45;
-    if (time < s.intro) {
+    const introSplit = intro * 0.45;
+    if (time < intro) {
       if (time < introSplit) return overview;
-      return mixCam(overview, stopCams[0], easeInOut((time - introSplit) / (s.intro - introSplit)));
+      return mixCam(overview, stopCams[0], easeInOut((time - introSplit) / (intro - introSplit)));
     }
     if (time >= tripEnd) {
-      const k = clamp01((time - tripEnd) / Math.max(0.01, Math.min(2, s.outro * 0.6)));
+      const k = clamp01((time - tripEnd) / Math.max(0.01, Math.min(2 / speed, outro * 0.6)));
       return mixCam(stopCams[stopCams.length - 1], overview, easeInOut(k));
     }
     if (segIndex >= 0) {
@@ -234,7 +240,7 @@ export function buildTimeline(
     });
 
     const titleIn = clamp01(time / 0.6);
-    const titleOut = 1 - clamp01((time - s.intro * 0.55) / 0.6);
+    const titleOut = 1 - clamp01((time - intro * 0.55) / (0.6 / speed));
     const titleOutro = clamp01((time - tripEnd - 0.4) / 0.8);
     const titleAlpha = Math.max(Math.min(titleIn, titleOut), titleOutro);
 
@@ -256,5 +262,5 @@ export function buildTimeline(
     };
   }
 
-  return { stops, segments, duration, overview, totalDistance, frameAt };
+  return { stops, segments, duration, intro, overview, totalDistance, frameAt };
 }

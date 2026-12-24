@@ -16,7 +16,7 @@
             <span class="logo"><i data-icon="Plane" data-size="18"></i></span>
             <div>
               <div class="brand-title">Travel Map Video</div>
-              <div class="brand-sub">Turn your trip into an animated map</div>
+              <div class="brand-sub">Animated route maps, rendered in your browser</div>
             </div>
           </div>
           <div class="brand-actions">
@@ -51,9 +51,9 @@
           </div>
           <ol class="journey" id="stops"></ol>
           <div class="empty" id="stops-empty" hidden>
-            <div class="empty-art"><i data-icon="MapPinPlus" data-size="34"></i></div>
             <h3>Where does your trip start?</h3>
-            <p>Search for a city above, or switch on <b>Add on map</b> and tap anywhere. You can also import a GPS file from the <b>…</b> menu.</p>
+            <p>Type a city, country or airport code above. To add a whole trip at once, paste a list with one place per line.</p>
+            <p>You can also tap the map with <b>Add on map</b> switched on, or import a GPX/KML file from the <b>…</b> menu.</p>
           </div>
         </section>
 
@@ -96,6 +96,23 @@
             <div class="scrub-meta">
               <span id="time">0:00 / 0:00</span>
               <button class="link-btn" id="btn-edit" title="Back to editing (Esc)">Back to editing</button>
+            </div>
+          </div>
+          <div class="speed" id="speed">
+            <button class="speed-btn" id="btn-speed" aria-haspopup="true" aria-expanded="false" title="Video speed">
+              <i data-icon="Gauge" data-size="16"></i><span id="speed-label">1×</span>
+            </button>
+            <div class="speed-pop" id="speed-pop" hidden>
+              <div class="speed-title"><span>Video speed</span><span id="speed-len"></span></div>
+              <div class="speed-presets" id="speed-presets">
+                <button data-speed="0.5">0.5×</button>
+                <button data-speed="1">1×</button>
+                <button data-speed="1.5">1.5×</button>
+                <button data-speed="2">2×</button>
+              </div>
+              <input type="range" id="speed-range" min="0.5" max="2" step="0.05" value="1" aria-label="Video speed" />
+              <div class="speed-scale"><span style="left:0%">0.5×</span><span style="left:33.333%">1×</span><span style="left:66.667%">1.5×</span><span style="left:100%">2×</span></div>
+              <p class="speed-note">Speeds up everything: travel, stops, intro and ending.</p>
             </div>
           </div>
           <button class="export-btn" id="btn-export"><i data-icon="Download" data-size="18"></i> Create video</button>

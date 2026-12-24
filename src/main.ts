@@ -1,4 +1,4 @@
-import '@fontsource-variable/noto-sans';
+import '@fontsource-variable/noto-sans/wdth.css';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import { Marker, setWorkerUrl } from 'maplibre-gl';
@@ -21,7 +21,7 @@ import { importIntoProject } from './importer';
 import { Renderer } from './renderer';
 import { fetchRoute, routingProfile, segmentGeometry } from './routing';
 import { initSearch, renderStops, renderVideoSettings, updateStatuses, type RouteStatus, type SidebarHooks } from './sidebar';
-import { MODE_INFO, exportDimensions, makeSegment, makeWaypoint, normalize, resetToDemo, store } from './state';
+import { MODE_INFO, SPEED_MAX, SPEED_MIN, exportDimensions, makeSegment, makeWaypoint, normalize, resetToDemo, store } from './state';
 import { buildTimeline, type Timeline } from './timeline';
 import type { LngLat, Project } from './types';
 
@@ -164,6 +164,7 @@ const clock = (sec: number) => {
 };
 
 function updateSummary() {
+  syncSpeed();
   const n = store.project.waypoints.length;
   $('#trip-summary').textContent = n
     ? `${n} stop${n === 1 ? '' : 's'} · ${formatDistance(timeline.totalDistance)} · ${clock(timeline.duration)} video`
@@ -354,6 +355,43 @@ function syncToolbar() {
   $<HTMLInputElement>('#quick-globe').checked = s.globe;
 }
 
+// ---------------------------------------------------------------- speed control
+const speedBtn = $('#btn-speed');
+const speedPop = $('#speed-pop');
+const speedRange = $<HTMLInputElement>('#speed-range');
+const fmtSpeed = (v: number) => `${+v.toFixed(2)}×`;
+
+function setSpeed(v: number) {
+  const speed = Math.max(SPEED_MIN, Math.min(SPEED_MAX, Math.round(v * 100) / 100));
+  if (speed === store.project.settings.speed) return;
+  store.update((p) => (p.settings.speed = speed));
+}
+
+function syncSpeed() {
+  const v = store.project.settings.speed;
+  $('#speed-label').textContent = fmtSpeed(v);
+  speedBtn.classList.toggle('changed', Math.abs(v - 1) > 0.001);
+  if (document.activeElement !== speedRange) speedRange.value = String(v);
+  speedPop.querySelectorAll<HTMLElement>('[data-speed]').forEach((b) => b.classList.toggle('on', Math.abs(+b.dataset.speed! - v) < 0.001));
+  if (timeline) $('#speed-len').textContent = `Video length ${clock(timeline.duration)}`;
+}
+
+speedBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  speedPop.hidden = !speedPop.hidden;
+  speedBtn.setAttribute('aria-expanded', String(!speedPop.hidden));
+});
+speedPop.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-speed]');
+  if (b) setSpeed(+b.dataset.speed!);
+});
+speedRange.addEventListener('input', () => setSpeed(+speedRange.value));
+document.addEventListener('click', () => {
+  speedPop.hidden = true;
+  speedBtn.setAttribute('aria-expanded', 'false');
+});
+
 // ---------------------------------------------------------------- tabs, menu, keyboard
 document.querySelectorAll<HTMLButtonElement>('.tab').forEach((tab) =>
   tab.addEventListener('click', () => {
@@ -436,7 +474,12 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     if (playing) pause();
     else play();
-  } else if (e.key === 'Escape' && !exporting && !typing) setEditMode();
+  } else if (e.key === 'Escape' && !exporting && !typing) {
+    if (!speedPop.hidden) {
+      speedPop.hidden = true;
+      speedBtn.setAttribute('aria-expanded', 'false');
+    } else setEditMode();
+  }
 });
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'travel-map';
@@ -563,7 +606,7 @@ $('#btn-export').addEventListener('click', () => {
   pause();
   const s = store.project.settings;
   const { width, height } = exportDimensions(s);
-  $('#export-size').textContent = `${s.aspect} · ${width}×${height} · ${clock(timeline.duration)} long`;
+  $('#export-size').textContent = `${s.aspect} · ${width}×${height} · ${clock(timeline.duration)} long at ${fmtSpeed(s.speed)} speed`;
   const wc = supportsWebCodecs();
   const webcodecsLabel = $('#method-webcodecs');
   webcodecsLabel.classList.toggle('disabled', !wc);
@@ -675,6 +718,7 @@ let lastStyle = store.project.settings.mapStyle;
 let lastGlobe = store.project.settings.globe;
 let lastAspect = store.project.settings.aspect;
 let lastRes = store.project.settings.resolution;
+let lastSpeed = store.project.settings.speed;
 
 store.subscribe((p, { structural }) => {
   const s = p.settings;
@@ -685,6 +729,11 @@ store.subscribe((p, { structural }) => {
   if (s.globe !== lastGlobe) {
     lastGlobe = s.globe;
     renderer.setGlobe(s.globe);
+  }
+  if (s.speed !== lastSpeed) {
+    // Same moment of the trip, re-timed: scale the preview position.
+    if (previewTime !== null) previewTime *= lastSpeed / s.speed;
+    lastSpeed = s.speed;
   }
   if (s.aspect !== lastAspect || s.resolution !== lastRes) {
     lastAspect = s.aspect;

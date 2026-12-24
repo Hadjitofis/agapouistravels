@@ -26,20 +26,18 @@ export const COLOR_PRESETS = ['#540b0e', '#9e2a2b', '#e09f3e', '#335c67', '#fff3
 /** Default colours used before the palette change, so old trips can be migrated. */
 const LEGACY_DEFAULT_COLORS = new Set(['#ef4b5c', '#e8505b', '#2f7cf6', '#2f80ed', '#8b5cf6', '#9b51e0', '#0ea5b7', '#00a3c4', '#22a35a', '#27ae60', '#999999']);
 
-export const PACES: { value: number; label: string }[] = [
-  { value: 0.7, label: 'Relaxed' },
-  { value: 1, label: 'Normal' },
-  { value: 1.4, label: 'Fast' },
-];
+export const SPEED_PRESETS = [0.5, 1, 1.5, 2];
+export const SPEED_MIN = 0.5;
+export const SPEED_MAX = 2;
 
 /**
  * Travel time from distance. Strongly compressed (logarithmic) so that long hops
  * don't drag: 100 km ≈ 1.4 s, 400 km ≈ 1.6 s, 2,000 km ≈ 2.0 s, 10,000 km ≈ 2.5 s.
  */
-export function autoTravelSeconds(meters: number, pace = 1): number {
+export function autoTravelSeconds(meters: number): number {
   const km = Math.max(0, meters / 1000);
   const s = 1.2 + 0.7 * Math.log10(1 + km / 150);
-  return Math.max(0.8, Math.min(4, s / Math.max(0.2, pace)));
+  return Math.max(0.8, Math.min(4, s));
 }
 
 export const MAP_STYLES: { id: string; label: string; url: string; swatch: [land: string, water: string, road: string] }[] = [
@@ -74,7 +72,7 @@ export const DEFAULT_SETTINGS: VideoSettings = {
   showStats: true,
   labelTheme: 'light',
   bitrateMbps: 12,
-  pace: 1,
+  speed: 1,
 };
 
 export function makeWaypoint(p: Partial<Waypoint> & { lng: number; lat: number; name: string }): Waypoint {
@@ -143,7 +141,11 @@ export function normalize(p: Partial<Project>): Project {
       }
     } else segments[w.id] = makeSegment(w, next);
   });
-  return { version: 3, waypoints, segments, settings: { ...DEFAULT_SETTINGS, ...(p.settings ?? {}) } };
+  const { pace, ...settings } = { ...DEFAULT_SETTINGS, ...(p.settings ?? {}) } as VideoSettings & { pace?: number };
+  // The old "pace" setting becomes the overall speed.
+  if (p.settings && (p.settings as { speed?: number }).speed === undefined && pace) settings.speed = pace;
+  settings.speed = Math.max(SPEED_MIN, Math.min(SPEED_MAX, +settings.speed || 1));
+  return { version: 3, waypoints, segments, settings };
 }
 
 type Listener = (p: Project, opts: { structural: boolean }) => void;

@@ -12,7 +12,7 @@ import {
 } from './geocode';
 import { defaultVia, formatDistance } from './geo';
 import { icon } from './icons';
-import { COLOR_PRESETS, MAP_STYLES, MODE_INFO, PACES, makeSegment, makeWaypoint, store } from './state';
+import { COLOR_PRESETS, MAP_STYLES, MODE_INFO, makeSegment, makeWaypoint, store } from './state';
 import type { GeoResult, Project, Segment, TransportMode, VideoSettings } from './types';
 
 export type RouteStatus = 'loading' | 'ok' | 'fallback' | undefined;
@@ -59,7 +59,7 @@ export function initSearch() {
               activate(it);
             },
           },
-          h('span', { class: 'r-icon' }, icon(isCountry ? 'Globe' : it.r.source === 'coords' ? 'MapPin' : it.r.detail.includes('·') ? 'Plane' : 'MapPin', 16)),
+          h('span', { class: 'r-ic' }, icon(isCountry ? 'Globe' : it.r.source === 'coords' ? 'MapPin' : it.r.detail.includes('·') ? 'Plane' : 'MapPin', 16)),
           h(
             'span',
             { class: 'r-text' },
@@ -422,7 +422,7 @@ function legRow(p: Project, seg: Segment, hooks: SidebarHooks): HTMLElement {
         renderStops(store.project, hooks);
       },
     },
-    h('span', { class: 'mode-dot', style: `background:${seg.mode === 'jump' ? '#9ca3af' : seg.color}` }, icon(info.icon, 15)),
+    h('span', { class: 'mode-ic', style: `color:${seg.mode === 'jump' ? '#98a1a5' : seg.color}` }, icon(info.icon, 17)),
     info.label,
     meta ? h('span', { class: 'meta' }, meta) : null,
     h('span', { class: 'chev' }, icon('ChevronDown', 16)),
@@ -506,7 +506,7 @@ function legRow(p: Project, seg: Segment, hooks: SidebarHooks): HTMLElement {
       }),
     ),
     seg.autoDuration
-      ? h('p', { class: 'hint', style: 'margin-top:6px' }, `Takes ${si ? fmtLeg(si.duration) : '…'} in the video. Change the overall pace under Look & feel.`)
+      ? h('p', { class: 'hint', style: 'margin-top:6px' }, `Takes ${si ? fmtLeg(si.duration) : '…'} in the video. Use the speed button next to Create video to speed up the whole video.`)
       : h(
           'div',
           { class: 'range-line', style: 'margin-top:8px' },
@@ -632,7 +632,7 @@ export function renderVideoSettings(s: VideoSettings) {
     store.update((p) => (p.settings[k] = v), { structural });
 
   const section = (title: string, sub: string | null, ...body: (Node | null)[]) =>
-    h('div', { class: 'section' }, h('h3', {}, title), sub ? h('p', { class: 'sub' }, sub) : null, ...body);
+    h('section', { class: 'section' }, h('h3', {}, title), sub ? h('p', { class: 'sub' }, sub) : null, ...body);
 
   const aspects: [VideoSettings['aspect'], string, string][] = [
     ['16:9', 'Landscape', 's169'],
@@ -712,9 +712,9 @@ export function renderVideoSettings(s: VideoSettings) {
       null,
       h(
         'div',
-        { class: 'card-grid c4' },
+        { class: 'aspect-row' },
         ...aspects.map(([v, label, cls]) =>
-          h('button', { class: `opt-card center${s.aspect === v ? ' on' : ''}`, onclick: () => set('aspect', v) }, h('span', { class: 'shape-box' }, h('span', { class: `shape ${cls}` })), h('b', {}, label), h('small', {}, v)),
+          h('button', { class: `aspect-opt${s.aspect === v ? ' on' : ''}`, onclick: () => set('aspect', v) }, h('span', { class: 'shape-box' }, h('span', { class: `shape ${cls}` })), h('b', {}, label), h('small', {}, v)),
         ),
       ),
     ),
@@ -723,11 +723,11 @@ export function renderVideoSettings(s: VideoSettings) {
       null,
       h(
         'div',
-        { class: 'card-grid c3' },
+        { class: 'style-grid' },
         ...MAP_STYLES.map((m) =>
           h(
             'button',
-            { class: `opt-card${s.mapStyle === m.id ? ' on' : ''}`, onclick: () => set('mapStyle', m.id) },
+            { class: `style-opt${s.mapStyle === m.id ? ' on' : ''}`, onclick: () => set('mapStyle', m.id) },
             h(
               'span',
               { class: 'map-swatch', style: `background:${m.swatch[0]}` },
@@ -745,17 +745,10 @@ export function renderVideoSettings(s: VideoSettings) {
       null,
       h(
         'div',
-        { class: 'card-grid c3' },
-        ...cameras.map(([v, label, desc]) => h('button', { class: `opt-card${s.camera === v ? ' on' : ''}`, onclick: () => set('camera', v) }, h('b', {}, label), h('small', {}, desc))),
-      ),
-    ),
-    section(
-      'Pace',
-      'How quickly the traveller moves between stops.',
-      h(
-        'div',
-        { class: 'seg-toggle' },
-        ...PACES.map((pc) => h('button', { class: Math.abs(s.pace - pc.value) < 0.01 ? 'on' : '', onclick: () => set('pace', pc.value) }, pc.label)),
+        { class: 'choice-list' },
+        ...cameras.map(([v, label, desc]) =>
+          h('button', { class: `choice-row${s.camera === v ? ' on' : ''}`, onclick: () => set('camera', v) }, h('span', { class: 'radio-dot' }), h('span', {}, h('b', {}, label), h('small', {}, desc))),
+        ),
       ),
     ),
     section(
