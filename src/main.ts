@@ -14,7 +14,7 @@ import {
   warmTiles,
   type ExportResult,
 } from './exporter';
-import { nearestCity } from './geocode';
+import { nearestCity, reverseCountry } from './geocode';
 import { defaultVia, formatDistance, unwrap } from './geo';
 import { badgeImage, hydrateIcons, iconSvg, imagesReady, planeImage } from './icons';
 import { importIntoProject } from './importer';
@@ -35,7 +35,8 @@ let timeline!: Timeline;
 let previewTime: number | null = null; // null = edit mode
 let playing = false;
 let exporting = false;
-let addOnClick = false;
+/** Map-click adding: snap to the nearest city in the country, or the exact spot. */
+let addMode: 'off' | 'city' | 'point' = 'off';
 
 const hooks: SidebarHooks = {
   routeStatus: (id) => routeStatus.get(id),
@@ -250,19 +251,36 @@ function syncMarkers() {
 }
 
 renderer.map.on('click', (e) => {
-  if (!addOnClick || previewTime !== null) return;
+  if (addMode === 'off' || previewTime !== null) return;
   const { lng, lat } = e.lngLat.wrap();
-  const c = nearestCity(lng, lat, 25);
+  const mode = addMode;
+  // Queue clicks so stops are added in the order they were tapped, even while
+  // a country lookup is still in flight.
+  addQueue = addQueue.then(() =>
+    mode === 'point' ? appendStop(`${lat.toFixed(4)}, ${lng.toFixed(4)}`, lng, lat) : addNearestCity(lng, lat),
+  );
+});
+let addQueue: Promise<void> = Promise.resolve();
+
+/** Add the bundled city nearest the click, staying inside the clicked country. */
+async function addNearestCity(lng: number, lat: number) {
+  const cc = await reverseCountry(lng, lat);
+  const c = (cc && nearestCity(lng, lat, Infinity, cc)) || nearestCity(lng, lat, Infinity);
+  if (!c) return appendStop(`${lat.toFixed(4)}, ${lng.toFixed(4)}`, lng, lat);
+  appendStop(c.name, c.lng, c.lat);
+}
+
+function appendStop(name: string, lng: number, lat: number) {
   store.update(
     (p) => {
-      const w = makeWaypoint({ name: c?.name ?? `${lat.toFixed(3)}, ${lng.toFixed(3)}`, lng, lat });
+      const w = makeWaypoint({ name, lng, lat });
       const last = p.waypoints[p.waypoints.length - 1];
       if (last) p.segments[last.id] = makeSegment(last, w, p.waypoints.length > 1 ? p.segments[p.waypoints[p.waypoints.length - 2].id]?.mode : 'air');
       p.waypoints.push(w);
     },
     { structural: true },
   );
-});
+}
 
 // Interacting with the map during a paused preview returns to edit mode.
 renderer.map.on('dragstart', () => {
@@ -329,15 +347,17 @@ $('#btn-fit').addEventListener('click', () => {
   fitAll();
 });
 
-$('#btn-addclick').addEventListener('click', (e) => {
-  addOnClick = !addOnClick;
-  (e.currentTarget as HTMLElement).classList.toggle('on', addOnClick);
-  document.body.classList.toggle('add-click', addOnClick);
-  if (addOnClick) {
-    setEditMode();
-    toast('Tap anywhere on the map to add a stop.');
-  }
-});
+function setAddMode(mode: typeof addMode) {
+  addMode = mode;
+  document.querySelectorAll<HTMLElement>('[data-add]').forEach((b) => b.classList.toggle('on', b.dataset.add === mode));
+  document.body.classList.toggle('add-click', mode !== 'off');
+  if (mode === 'off') return;
+  setEditMode();
+  toast(mode === 'city' ? 'Tap the map to add the nearest city in that country.' : 'Tap the map to add a stop at that exact spot.');
+}
+document.querySelectorAll<HTMLElement>('[data-add]').forEach((b) =>
+  b.addEventListener('click', () => setAddMode(addMode === b.dataset.add ? 'off' : (b.dataset.add as typeof addMode))),
+);
 
 // ---------------------------------------------------------------- toolbar quick settings
 const aspectSwitch = $('#quick-aspect');

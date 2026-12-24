@@ -108,7 +108,7 @@
             <img class="empty-photo" src="/src/assets/photo.jpg" alt="" width="1200" height="675" decoding="async" />
             <h3>Where does your trip start?</h3>
             <p>Type a city, country or airport code above. To add a whole trip at once, paste a list with one place per line.</p>
-            <p>You can also tap the map with <b>Add on map</b> switched on, or import a GPX/KML file from the <b>…</b> menu.</p>
+            <p>You can also tap the map: <b>Add on map</b> adds the nearest city in that country, <b>Add exact point</b> adds the spot you tap. Or import a GPX/KML file from the <b>…</b> menu.</p>
           </div>
         </section>
 
@@ -123,7 +123,8 @@
       <main class="main">
         <div class="toolbar">
           <div class="group">
-            <button class="chip" id="btn-addclick" title="Tap the map to add stops"><i data-icon="MapPinPlus" data-size="16"></i> Add on map</button>
+            <button class="chip" id="btn-addclick" data-add="city" title="Tap the map to add the nearest city in that country"><i data-icon="MapPinPlus" data-size="16"></i> Add on map</button>
+            <button class="chip" id="btn-addpoint" data-add="point" title="Tap the map to add a stop at that exact spot"><i data-icon="Crosshair" data-size="16"></i> Add exact point</button>
             <button class="chip" id="btn-fit" title="Show the whole route"><i data-icon="Maximize2" data-size="16"></i> Show whole route</button>
           </div>
           <div class="group">

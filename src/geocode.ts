@@ -191,6 +191,34 @@ export async function searchNominatim(q: string, signal?: AbortSignal): Promise<
   });
 }
 
+/**
+ * Country code (e.g. "FR") of the land under a point, via Nominatim reverse
+ * geocoding. Null over the sea, offline, or after a 5 s timeout.
+ */
+export async function reverseCountry(lng: number, lat: number): Promise<string | null> {
+  const key = `rev:${lat.toFixed(2)},${lng.toFixed(2)}`;
+  if (cache[key]) return cache[key][0]?.cc || null;
+  try {
+    return await throttled(async () => {
+      const url = new URL('https://nominatim.openstreetmap.org/reverse');
+      url.searchParams.set('lat', String(lat));
+      url.searchParams.set('lon', String(lng));
+      url.searchParams.set('zoom', '3');
+      url.searchParams.set('format', 'jsonv2');
+      url.searchParams.set('accept-language', 'en');
+      const res = await fetch(url, { signal: AbortSignal.timeout(5000), headers: { Accept: 'application/json' } });
+      if (!res.ok) throw new Error(`Nominatim ${res.status}`);
+      const d = (await res.json()) as { address?: { country_code?: string } };
+      const cc = (d.address?.country_code || '').toUpperCase();
+      cache[key] = [{ name: '', detail: '', lat, lng, cc, source: 'nominatim' }];
+      saveCache();
+      return cc || null;
+    });
+  } catch {
+    return null;
+  }
+}
+
 export function coordResult(q: string): GeoResult | null {
   const c = parseCoords(q);
   if (!c) return null;
@@ -242,12 +270,16 @@ export function resolvePlaceOffline(q: string): GeoResult | null {
   return null;
 }
 
-/** Nearest bundled city to a point (used to name imported / dropped points). */
-export function nearestCity(lng: number, lat: number, maxKm = 40): GeoResult | null {
+/**
+ * Nearest bundled city to a point (used to name imported / dropped points).
+ * With `cc`, only cities in that country are considered.
+ */
+export function nearestCity(lng: number, lat: number, maxKm = 40, cc?: string): GeoResult | null {
   let best: CityTuple | null = null;
   let bestD = Infinity;
   const cosLat = Math.cos((lat * Math.PI) / 180);
   for (const c of cities) {
+    if (cc && c[2] !== cc) continue;
     const dx = (c[4] - lng) * cosLat;
     const dy = c[3] - lat;
     const d = dx * dx + dy * dy;
