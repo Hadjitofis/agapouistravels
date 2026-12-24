@@ -167,6 +167,17 @@ export class Path {
     return [this.at(f), ...this.pts.slice(i + 1)];
   }
 
+  /** Line between fractions a and b (a < b). */
+  between(a: number, b: number): LngLat[] {
+    if (this.pts.length === 1 || this.length === 0) return [this.pts[0], this.pts[0]];
+    const lo = Math.max(0, a) * this.length;
+    const hi = Math.min(1, b) * this.length;
+    const out: LngLat[] = [this.at(a)];
+    for (let i = 0; i < this.pts.length; i++) if (this.cum[i] > lo && this.cum[i] < hi) out.push(this.pts[i]);
+    out.push(this.at(b));
+    return out;
+  }
+
   bounds(): [LngLat, LngLat] {
     return boundsOf(this.pts);
   }

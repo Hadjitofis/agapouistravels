@@ -37,7 +37,7 @@ export function attributionText(id: string): string {
     : '© OpenFreeMap © OpenMapTiles © OpenStreetMap contributors';
 }
 
-type LineFeature = GeoJSON.Feature<GeoJSON.LineString, { color: string; width: number; dashed: boolean }>;
+type LineFeature = GeoJSON.Feature<GeoJSON.LineString, { color: string; width: number; dashed: boolean; fade?: number }>;
 
 function lineFeature(coords: LngLat[], color: string, width: number, dashed: boolean): LineFeature {
   return {
@@ -45,6 +45,35 @@ function lineFeature(coords: LngLat[], color: string, width: number, dashed: boo
     properties: { color, width, dashed },
     geometry: { type: 'LineString', coordinates: coords.length > 1 ? coords : [coords[0], coords[0]] },
   };
+}
+
+/**
+ * The whole route cut into short pieces whose opacity falls with distance
+ * along the trip: the first leg is clearly visible, the final destination
+ * barely there.
+ */
+const FADE_NEAR = 0.5;
+const FADE_FAR = 0.05;
+function fadedRoute(timeline: Timeline): LineFeature[] {
+  const legs = timeline.segments.filter((s) => s.seg.mode !== 'jump');
+  const total = legs.reduce((n, s) => n + s.path.length, 0);
+  if (total <= 0) return [];
+  const out: LineFeature[] = [];
+  let before = 0;
+  for (const s of legs) {
+    const len = s.path.length;
+    const pieces = Math.max(4, Math.ceil((60 * len) / total));
+    for (let k = 0; k < pieces; k++) {
+      const a = k / pieces;
+      const b = (k + 1) / pieces;
+      const f = (before + len * (a + b) * 0.5) / total;
+      const feat = lineFeature(s.path.between(a, b), s.seg.color, s.seg.width, false);
+      feat.properties.fade = +(FADE_NEAR + (FADE_FAR - FADE_NEAR) * f).toFixed(3);
+      out.push(feat);
+    }
+    before += len;
+  }
+  return out;
 }
 
 const easeOutBack = (t: number) => {
@@ -137,8 +166,8 @@ export class Renderer {
       id: 'trip-future',
       type: 'line',
       source: 'trip-future',
-      layout: { 'line-join': 'round', 'line-cap': 'round' },
-      paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'width'], 'line-opacity': 0.28 },
+      layout: { 'line-join': 'round', 'line-cap': 'butt' },
+      paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'width'], 'line-opacity': ['get', 'fade'] },
     });
     for (const src of ['trip-static', 'trip-active']) {
       m.addLayer({
@@ -176,12 +205,10 @@ export class Renderer {
     this.timeline = timeline;
     this.staticKey = '';
     if (this.styleReady) {
-      const future = timeline.segments
-        .filter((s) => s.seg.mode !== 'jump')
-        .map((s) => lineFeature(s.path.pts, s.seg.color, s.seg.width, false));
+      const future = project.settings.showFuturePath ? fadedRoute(timeline) : [];
       (this.map.getSource('trip-future') as GeoJSONSource | undefined)?.setData({
         type: 'FeatureCollection',
-        features: project.settings.showFuturePath ? future : [],
+        features: future,
       });
     }
   }

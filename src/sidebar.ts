@@ -756,7 +756,7 @@ export function renderVideoSettings(s: VideoSettings) {
       null,
       switchRow('showLabels', 'Show place names'),
       switchRow('showStats', 'Show distance travelled'),
-      switchRow('showFuturePath', 'Show the route ahead faintly'),
+      switchRow('showFuturePath', 'Show the route ahead, fading towards the end'),
       h(
         'label',
         { class: 'switch-row' },

@@ -7,8 +7,44 @@
     <meta name="theme-color" content="#540b0e" />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23540b0e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z'/></svg>" />
     <title>Travel Map Video</title>
+    <style>
+      body.locked #app { display: none; }
+      #gate {
+        position: fixed; inset: 0; display: grid; place-items: center; padding: 24px;
+        background: #fbf8f1; color: #1d2124;
+        font: 400 15px/1.45 'Noto Sans Variable', 'Noto Sans', system-ui, sans-serif;
+      }
+      #gate form { width: min(420px, 100%); border-top: 6px solid #540b0e; padding-top: 26px; }
+      #gate h1 {
+        margin: 0 0 22px; color: #540b0e; font-size: 34px; line-height: 1.02;
+        font-stretch: 72%; font-weight: 800;
+      }
+      #gate input {
+        width: 100%; box-sizing: border-box; padding: 12px; font: inherit; font-size: 17px;
+        border: 1px solid #cbbfa6; border-bottom: 2px solid #1d2124; border-radius: 3px;
+        background: #fff; outline: none;
+      }
+      #gate input:focus { border-bottom-color: #540b0e; }
+      #gate input[aria-invalid] { border-bottom-color: #9e2a2b; }
+      #gate .gate-hint { margin: 8px 0 0; font-size: 13px; color: #8a9296; opacity: 0.6; }
+      #gate .gate-error { margin: 8px 0 0; font-size: 13px; color: #9e2a2b; }
+      #gate button {
+        margin-top: 20px; height: 44px; padding: 0 22px; border: 0; border-radius: 3px;
+        background: #540b0e; color: #fff3b0; font: inherit; font-weight: 700; cursor: pointer;
+      }
+      #gate button:hover { background: #3e0709; }
+    </style>
   </head>
-  <body>
+  <body class="locked">
+    <div id="gate">
+      <form id="gate-form" autocomplete="off">
+        <h1><label for="gate-input">Where was almost our first kiss?</label></h1>
+        <input id="gate-input" type="text" autocapitalize="none" spellcheck="false" />
+        <p class="gate-hint">hint: high</p>
+        <p class="gate-error" id="gate-error" hidden>Not quite. Try again.</p>
+        <button type="submit">Enter</button>
+      </form>
+    </div>
     <div id="app">
       <aside class="sidebar" id="sidebar">
         <header class="brand">
@@ -167,6 +203,6 @@
     <input type="file" id="file-gps" accept=".gpx,.kml,.tcx,.geojson,.json" multiple hidden />
     <input type="file" id="file-project" accept=".json,application/json" hidden />
     <div class="toast" id="toast" hidden></div>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/gate.ts"></script>
   </body>
 </html>
