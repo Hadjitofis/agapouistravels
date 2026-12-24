@@ -7,8 +7,32 @@
     <meta name="theme-color" content="#540b0e" />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23540b0e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z'/></svg>" />
     <title>Travel Map Video</title>
+    <script>
+      // Returning visitors skip the question: show the loader instead of a flash of it.
+      try {
+        if (localStorage.getItem('tmv:unlocked') === 'dd1c5bd5cff9a4e2cbd4307a35af13d0cfaeb65d3aba424567cfd8ec43e7fab6')
+          document.documentElement.classList.add('auth');
+      } catch (e) {}
+    </script>
     <style>
       body.locked #app { display: none; }
+      .auth #gate { display: none; }
+      #boot {
+        position: fixed; inset: 0; z-index: 200; display: none; place-items: center;
+        background: #fffaea; color: #335c67; transition: opacity 0.3s ease;
+        font: 800 22px/1 'Noto Sans Variable', 'Noto Sans', system-ui, sans-serif; font-stretch: 72%;
+      }
+      .auth #boot, .booting #boot { display: grid; }
+      .booted #boot { opacity: 0; pointer-events: none; }
+      #boot .boot-inner { display: flex; flex-direction: column; align-items: center; gap: 16px; text-transform: uppercase; letter-spacing: 0.02em; }
+      #boot svg { color: #540b0e; }
+      #boot .boot-bar { position: relative; width: 140px; height: 4px; background: #fbf0c8; overflow: hidden; }
+      #boot .boot-bar::after {
+        content: ''; position: absolute; top: 0; bottom: 0; width: 40%; background: #e09f3e;
+        animation: boot-slide 1s ease-in-out infinite alternate;
+      }
+      @keyframes boot-slide { from { left: 0; } to { left: 60%; } }
+      @media (prefers-reduced-motion: reduce) { #boot .boot-bar::after { animation: none; left: 30%; } }
       #gate {
         position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(340px, 1fr);
         background: #fff3b0; color: #1d2124;
@@ -46,6 +70,13 @@
     </style>
   </head>
   <body class="locked">
+    <div id="boot" role="status" aria-label="Loading">
+      <div class="boot-inner">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>
+        <span>Travel Map Video</span>
+        <div class="boot-bar"></div>
+      </div>
+    </div>
     <div id="gate">
       <div class="gate-photo"><img src="/src/assets/gate.jpg" alt="" width="1000" height="750" /></div>
       <div class="gate-side">

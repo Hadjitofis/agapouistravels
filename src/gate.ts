@@ -5,6 +5,8 @@
  * only a SHA-256 hash of the answer is shipped, never the answer itself.
  */
 import '@fontsource-variable/noto-sans/wdth.css';
+// Load the app's stylesheet with this entry so it is ready before the app is shown.
+import './style.css';
 
 const ANSWER_HASH = 'dd1c5bd5cff9a4e2cbd4307a35af13d0cfaeb65d3aba424567cfd8ec43e7fab6';
 const KEY = 'tmv:unlocked';
@@ -16,10 +18,24 @@ async function sha256(text: string): Promise<string> {
 
 const normalize = (s: string) => s.trim().toLowerCase();
 
-function unlock() {
+/** Show the loading screen, load the app, then reveal it once it has rendered. */
+async function unlock() {
+  const root = document.documentElement;
+  root.classList.add('booting');
   document.getElementById('gate')?.remove();
+  try {
+    await import('./main');
+    await document.fonts.ready;
+  } catch (e) {
+    console.error(e);
+  }
   document.body.classList.remove('locked');
-  void import('./main');
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  root.classList.add('booted');
+  setTimeout(() => {
+    document.getElementById('boot')?.remove();
+    root.classList.remove('booting', 'booted', 'auth');
+  }, 350);
 }
 
 const remembered = (() => {
@@ -31,7 +47,7 @@ const remembered = (() => {
 })();
 
 if (remembered === ANSWER_HASH) {
-  unlock();
+  void unlock();
 } else {
   const form = document.getElementById('gate-form') as HTMLFormElement;
   const input = document.getElementById('gate-input') as HTMLInputElement;
@@ -49,7 +65,7 @@ if (remembered === ANSWER_HASH) {
       } catch {
         /* private mode: just unlock for this visit */
       }
-      unlock();
+      void unlock();
     } else {
       error.hidden = false;
       input.setAttribute('aria-invalid', 'true');
