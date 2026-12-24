@@ -1,3 +1,4 @@
+import '@fontsource-variable/noto-sans';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import { Marker, setWorkerUrl } from 'maplibre-gl';
@@ -701,13 +702,15 @@ store.subscribe((p, { structural }) => {
 // ---------------------------------------------------------------- boot
 initSearch();
 hydrateIcons();
+// Redraw the canvas text once the bundled font has loaded.
+document.fonts.load('600 16px "Noto Sans Variable"').then(() => draw()).catch(() => undefined);
 (async () => {
   await loadFromHash();
   const p = store.project;
-  renderStops(p, hooks);
   renderVideoSettings(p.settings);
   syncToolbar();
   layoutStage();
+  stopsDirty = true; // render the stop list after the first rebuild, when leg durations are known
   rebuild();
   const c = timeline.overview;
   renderer.map.jumpTo({ center: c.center, zoom: c.zoom });

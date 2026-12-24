@@ -19,12 +19,12 @@
   --accent-ink: var(--brown-red);
   --ok: #1f9d55;
   --warn: #c77700;
-  --radius: 14px;
-  --radius-sm: 10px;
+  --radius: 8px;
+  --radius-sm: 6px;
   --shadow: 0 1px 2px rgba(27, 31, 42, 0.05), 0 6px 20px rgba(27, 31, 42, 0.06);
   --shadow-lg: 0 20px 50px rgba(27, 31, 42, 0.16);
   --sidebar: 400px;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  font-family: 'Noto Sans Variable', 'Noto Sans', sans-serif;
   color-scheme: light;
 }
 
@@ -90,7 +90,7 @@ button {
 .logo {
   width: 38px;
   height: 38px;
-  border-radius: 12px;
+  border-radius: 8px;
   background: linear-gradient(135deg, var(--brown-red), var(--night-bordeaux));
   color: var(--vanilla);
   display: grid;
@@ -117,7 +117,7 @@ button {
 .icon-btn {
   background: transparent;
   border: 0;
-  border-radius: 10px;
+  border-radius: 8px;
   width: 34px;
   height: 34px;
   display: inline-grid;
@@ -156,7 +156,7 @@ button {
   background: none;
   border: 0;
   padding: 10px 12px;
-  border-radius: 9px;
+  border-radius: 6px;
   color: var(--text);
 }
 
@@ -186,7 +186,7 @@ button {
   gap: 4px;
   background: var(--surface-2);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 8px;
 }
 
 .tab {
@@ -198,7 +198,7 @@ button {
   background: none;
   border: 0;
   padding: 9px 10px;
-  border-radius: 9px;
+  border-radius: 6px;
   color: var(--muted);
   font-weight: 600;
 }
@@ -269,7 +269,6 @@ button {
 .search input:focus {
   border-color: var(--accent);
   background: var(--surface);
-  box-shadow: 0 0 0 4px var(--accent-soft);
 }
 
 .search-results {
@@ -291,7 +290,7 @@ button {
 
 .search-results li {
   padding: 9px 10px;
-  border-radius: 9px;
+  border-radius: 6px;
   cursor: pointer;
   display: flex;
   gap: 10px;
@@ -306,7 +305,7 @@ button {
 .r-icon {
   width: 30px;
   height: 30px;
-  border-radius: 9px;
+  border-radius: 6px;
   background: var(--surface-2);
   color: var(--muted);
   display: grid;
@@ -416,7 +415,6 @@ button {
   place-items: center;
   flex: none;
   cursor: pointer;
-  box-shadow: 0 0 0 4px var(--accent-soft);
 }
 
 .stop-main {
@@ -513,7 +511,7 @@ button {
   align-items: center;
   gap: 8px;
   padding: 7px 12px 7px 8px;
-  border-radius: 999px;
+  border-radius: 6px;
   border: 1.5px solid var(--line);
   background: var(--surface);
   font-size: 13px;
@@ -594,7 +592,7 @@ button {
   align-items: center;
   gap: 5px;
   padding: 10px 4px;
-  border-radius: 11px;
+  border-radius: 8px;
   border: 1.5px solid var(--line);
   background: var(--surface);
   font-size: 12px;
@@ -651,7 +649,7 @@ button {
   display: inline-flex;
   padding: 3px;
   gap: 3px;
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--surface);
   border: 1px solid var(--line);
 }
@@ -688,7 +686,7 @@ button {
   gap: 6px;
   background: var(--surface);
   border: 1.5px solid var(--line);
-  border-radius: 9px;
+  border-radius: 6px;
   padding: 6px 10px;
   font-size: 12.5px;
   font-weight: 600;
@@ -796,7 +794,7 @@ input[type='range'] {
   width: 72px;
   height: 72px;
   margin: 0 auto;
-  border-radius: 22px;
+  border-radius: 8px;
   display: grid;
   place-items: center;
   background: var(--accent-soft);
@@ -840,7 +838,7 @@ input[type='range'] {
 .opt-card {
   border: 1.5px solid var(--line);
   background: var(--surface);
-  border-radius: 12px;
+  border-radius: 8px;
   padding: 10px;
   text-align: left;
   display: flex;
@@ -941,7 +939,7 @@ input[type='range'] {
 .text-in {
   width: 100%;
   padding: 11px 12px;
-  border-radius: 11px;
+  border-radius: 8px;
   border: 1.5px solid var(--line);
   background: var(--surface-2);
   outline: none;
@@ -998,7 +996,7 @@ details.advanced[open] summary .ic {
 .field select,
 .field input:not([type='range']) {
   padding: 8px 10px;
-  border-radius: 9px;
+  border-radius: 6px;
   border: 1.5px solid var(--line);
   background: var(--surface);
   color: var(--text);
@@ -1040,7 +1038,7 @@ details.advanced[open] summary .ic {
   gap: 7px;
   background: var(--surface);
   border: 1.5px solid var(--line);
-  border-radius: 999px;
+  border-radius: 6px;
   padding: 8px 14px;
   font-size: 13px;
   font-weight: 600;
@@ -1075,7 +1073,7 @@ details.advanced[open] summary .ic {
   display: inline-flex;
   gap: 2px;
   padding: 3px;
-  border-radius: 999px;
+  border-radius: 6px;
   background: var(--surface);
   border: 1.5px solid var(--line);
   box-shadow: var(--shadow);
@@ -1085,7 +1083,7 @@ details.advanced[open] summary .ic {
   width: 40px;
   height: 32px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 6px;
   background: none;
   display: grid;
   place-items: center;
@@ -1105,7 +1103,7 @@ details.advanced[open] summary .ic {
 
 .map-box {
   position: relative;
-  border-radius: 18px;
+  border-radius: 8px;
   overflow: hidden;
   box-shadow: var(--shadow-lg);
   background: #e9e6df;
@@ -1137,7 +1135,7 @@ details.advanced[open] summary .ic {
   font-size: 11px;
   font-weight: 700;
   padding: 5px 10px;
-  border-radius: 999px;
+  border-radius: 6px;
   background: rgba(255, 255, 255, 0.92);
   color: var(--muted);
   pointer-events: none;
@@ -1192,7 +1190,7 @@ details.advanced[open] summary .ic {
   padding: 12px 14px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: 8px;
   box-shadow: var(--shadow);
 }
 
@@ -1255,7 +1253,7 @@ details.advanced[open] summary .ic {
   color: #fff;
   border: 0;
   padding: 13px 20px;
-  border-radius: 13px;
+  border-radius: 8px;
   font-weight: 700;
   text-decoration: none;
   cursor: pointer;
@@ -1273,7 +1271,7 @@ details.advanced[open] summary .ic {
   color: var(--text);
   border: 1.5px solid var(--line);
   padding: 12px 18px;
-  border-radius: 13px;
+  border-radius: 8px;
   font-weight: 600;
 }
 
@@ -1286,7 +1284,7 @@ details.advanced[open] summary .ic {
 /* ---------------------------------------------------------------- export dialog */
 dialog {
   border: 0;
-  border-radius: 22px;
+  border-radius: 8px;
   background: var(--surface);
   color: var(--text);
   padding: 0;
@@ -1367,7 +1365,7 @@ dialog::backdrop {
 
 .opts select {
   padding: 6px 10px;
-  border-radius: 9px;
+  border-radius: 6px;
   border: 1.5px solid var(--line);
   background: var(--surface);
 }
@@ -1402,7 +1400,7 @@ dialog::backdrop {
 .result video {
   width: 100%;
   max-height: 46vh;
-  border-radius: 12px;
+  border-radius: 8px;
   background: #000;
 }
 
@@ -1433,7 +1431,7 @@ dialog::backdrop {
   background: var(--dark-slate);
   color: #fff;
   padding: 12px 18px;
-  border-radius: 12px;
+  border-radius: 8px;
   z-index: 100;
   box-shadow: var(--shadow-lg);
   max-width: 90vw;

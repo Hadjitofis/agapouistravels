@@ -35,14 +35,11 @@ export const PACES: { value: number; label: string }[] = [
 /**
  * Travel time from distance. Strongly compressed (logarithmic) so that long hops
  * don't drag: 100 km ≈ 1.4 s, 400 km ≈ 1.6 s, 2,000 km ≈ 2.0 s, 10,000 km ≈ 2.5 s.
- * Flights take half that (≈ 0.7–1.3 s).
  */
-export function autoTravelSeconds(meters: number, pace = 1, mode?: TransportMode): number {
+export function autoTravelSeconds(meters: number, pace = 1): number {
   const km = Math.max(0, meters / 1000);
-  let s = 1.2 + 0.7 * Math.log10(1 + km / 150);
-  if (mode === 'air') s *= 0.5;
-  const min = mode === 'air' ? 0.5 : 0.8;
-  return Math.max(min, Math.min(4, s / Math.max(0.2, pace)));
+  const s = 1.2 + 0.7 * Math.log10(1 + km / 150);
+  return Math.max(0.8, Math.min(4, s / Math.max(0.2, pace)));
 }
 
 export const MAP_STYLES: { id: string; label: string; url: string; swatch: [land: string, water: string, road: string] }[] = [
@@ -84,7 +81,7 @@ export function makeWaypoint(p: Partial<Waypoint> & { lng: number; lat: number; 
   return {
     id: uid(),
     label: p.name,
-    dwell: 1,
+    dwell: 0.5,
     ...p,
   };
 }
@@ -115,14 +112,15 @@ function demoProject(): Project {
   segs[w[0].id] = makeSegment(w[0], w[1], 'car');
   segs[w[1].id] = makeSegment(w[1], w[2], 'train');
   segs[w[2].id] = makeSegment(w[2], w[3], 'air');
-  return { version: 2, waypoints: w, segments: segs, settings: { ...DEFAULT_SETTINGS, title: 'Europe → America' } };
+  return { version: 3, waypoints: w, segments: segs, settings: { ...DEFAULT_SETTINGS, title: 'Europe → America' } };
 }
 
 /** Make any partial / older project well-formed. */
 export function normalize(p: Partial<Project>): Project {
   const waypoints = (p.waypoints ?? [])
     .filter((w) => Number.isFinite(w?.lng) && Number.isFinite(w?.lat))
-    .map(({ id, name, label, lng, lat, dwell }) => ({ id, name, label: label ?? name, lng, lat, dwell: dwell ?? 1 }));
+    // v3 halved the stay at each stop; older saved trips are halved too.
+    .map(({ id, name, label, lng, lat, dwell }) => ({ id, name, label: label ?? name, lng, lat, dwell: (p.version ?? 1) < 3 ? (dwell ?? 1) / 2 : dwell ?? 0.5 }));
   const legacy = (p.version ?? 1) < 2;
   const segments: Record<string, Segment> = {};
   waypoints.forEach((w, i) => {
@@ -145,7 +143,7 @@ export function normalize(p: Partial<Project>): Project {
       }
     } else segments[w.id] = makeSegment(w, next);
   });
-  return { version: 2, waypoints, segments, settings: { ...DEFAULT_SETTINGS, ...(p.settings ?? {}) } };
+  return { version: 3, waypoints, segments, settings: { ...DEFAULT_SETTINGS, ...(p.settings ?? {}) } };
 }
 
 type Listener = (p: Project, opts: { structural: boolean }) => void;

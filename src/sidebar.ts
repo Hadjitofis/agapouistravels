@@ -267,7 +267,8 @@ export function renderStops(p: Project, hooks: SidebarHooks) {
   );
 }
 
-const fmtSec = (s: number) => `${s.toFixed(1)} s`;
+const fmtSec = (s: number) => `${+s.toFixed(2)} s`;
+const fmtLeg = (s: number) => `${s.toFixed(1)} s`;
 
 function stopCard(p: Project, id: string, index: number, hooks: SidebarHooks): HTMLElement {
   const w = p.waypoints[index];
@@ -305,8 +306,8 @@ function stopCard(p: Project, id: string, index: number, hooks: SidebarHooks): H
         h('input', {
           type: 'range',
           min: 0,
-          max: 5,
-          step: 0.5,
+          max: 3,
+          step: 0.25,
           value: w.dwell,
           oninput: (e: Event) => {
             const v = +(e.target as HTMLInputElement).value;
@@ -410,7 +411,7 @@ function legRow(p: Project, seg: Segment, hooks: SidebarHooks): HTMLElement {
   const toWp = p.waypoints[idx + 1];
   const open = openLeg === id;
 
-  const meta = si ? [seg.mode !== 'jump' ? formatDistance(si.distance) : '', fmtSec(si.duration)].filter(Boolean).join(' · ') : '';
+  const meta = si ? [seg.mode !== 'jump' ? formatDistance(si.distance) : '', fmtLeg(si.duration)].filter(Boolean).join(' · ') : '';
   const pill = h(
     'button',
     {
@@ -505,7 +506,7 @@ function legRow(p: Project, seg: Segment, hooks: SidebarHooks): HTMLElement {
       }),
     ),
     seg.autoDuration
-      ? h('p', { class: 'hint', style: 'margin-top:6px' }, `Takes ${si ? fmtSec(si.duration) : '…'} in the video. Change the overall pace under Look & feel.`)
+      ? h('p', { class: 'hint', style: 'margin-top:6px' }, `Takes ${si ? fmtLeg(si.duration) : '…'} in the video. Change the overall pace under Look & feel.`)
       : h(
           'div',
           { class: 'range-line', style: 'margin-top:8px' },

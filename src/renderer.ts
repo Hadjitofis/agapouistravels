@@ -1,28 +1,11 @@
-import { Map as MapLibreMap, type GeoJSONSource, type StyleSpecification, type TransformStyleFunction } from 'maplibre-gl';
+import { Map as MapLibreMap, type GeoJSONSource, type StyleSpecification } from 'maplibre-gl';
 import { badgeImage, glyphImage, planeImage } from './icons';
 import { MAP_STYLES } from './state';
 import type { Frame, Timeline } from './timeline';
 import type { LngLat, Project } from './types';
 
-/** Same font as the app UI: the operating system's own (San Francisco on Apple devices). */
-export const FONT = 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Helvetica, Arial, sans-serif';
-
-/**
- * Draw the map's own labels (cities, countries, seas…) with the system font instead of the
- * style's web fonts. Without a glyphs URL MapLibre rasterises text locally with the CSS family
- * named in `text-font`; the first entry only carries the weight / style it reads from the name.
- */
-const systemFontLabels: TransformStyleFunction = (_previous, next) => {
-  const layers = next.layers.map((layer) => {
-    if (layer.type !== 'symbol' || !layer.layout?.['text-font']) return layer;
-    const names = JSON.stringify(layer.layout['text-font']).toLowerCase();
-    const weight = /bold|black|heavy/.test(names) ? 'Bold' : /semibold|medium/.test(names) ? 'Medium' : 'Regular';
-    const italic = names.includes('italic') ? ' Italic' : '';
-    return { ...layer, layout: { ...layer.layout, 'text-font': [`${weight}${italic}`, 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto'] } };
-  }) as StyleSpecification['layers'];
-  const { glyphs: _glyphs, ...rest } = next;
-  return { ...rest, layers };
-};
+/** Noto Sans: the map's own label font (OpenFreeMap styles), used for the whole site. */
+export const FONT = '"Noto Sans Variable", "Noto Sans", sans-serif';
 
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 
@@ -90,8 +73,6 @@ export class Renderer {
     this.map = new MapLibreMap({
       container,
       style: styleFor(styleId),
-      transformStyle: systemFontLabels,
-      validateStyle: false, // styles without a glyphs URL would otherwise be rejected
       center: [0, 30],
       zoom: 1.5,
       attributionControl: { compact: true },
@@ -138,7 +119,7 @@ export class Renderer {
     if (id === this.styleId) return;
     this.styleId = id;
     this.styleReady = false;
-    this.map.setStyle(styleFor(id), { transformStyle: systemFontLabels });
+    this.map.setStyle(styleFor(id));
   }
 
   setGlobe(on: boolean) {
@@ -290,32 +271,31 @@ export class Renderer {
       ctx.fill();
 
       if (s.showLabels && st.wp.label) {
+        // Plain map-style tag: square corners, thin border, short leader line to the dot.
         const k = easeOutBack(lab.pop);
-        const fs = u * 3;
+        const fs = u * 2.8;
         ctx.save();
-        ctx.translate(pt.x, pt.y - r - u * 1.6);
-        ctx.scale(0.6 + 0.4 * k, 0.6 + 0.4 * k);
-        ctx.font = `700 ${fs}px ${FONT}`;
+        ctx.translate(pt.x, pt.y - r - u * 0.6);
+        ctx.scale(0.7 + 0.3 * k, 0.7 + 0.3 * k);
+        ctx.font = `600 ${fs}px ${FONT}`;
         const tw = ctx.measureText(st.wp.label).width;
-        const padX = fs * 0.75;
-        const h = fs * 1.85;
+        const padX = fs * 0.5;
+        const h = fs * 1.55;
         const w = tw + padX * 2;
-        ctx.shadowColor = 'rgba(15,23,42,0.22)';
-        ctx.shadowBlur = u * 1.4;
-        ctx.shadowOffsetY = u * 0.35;
-        ctx.fillStyle = card;
-        roundRect(ctx, -w / 2, -h, w, h, h / 2);
-        ctx.fill();
-        ctx.shadowColor = 'transparent';
+        const lift = u * 1.4;
+        ctx.strokeStyle = dark ? 'rgba(255,255,255,0.35)' : 'rgba(31,35,38,0.35)';
+        ctx.lineWidth = Math.max(1, u * 0.15);
         ctx.beginPath();
-        ctx.moveTo(-u * 0.8, -1);
-        ctx.lineTo(0, u * 0.9);
-        ctx.lineTo(u * 0.8, -1);
-        ctx.fill();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, -lift);
+        ctx.stroke();
+        ctx.fillStyle = card;
+        ctx.fillRect(-w / 2, -lift - h, w, h);
+        ctx.strokeRect(-w / 2, -lift - h, w, h);
         ctx.textBaseline = 'middle';
         ctx.textAlign = 'center';
         ctx.fillStyle = ink;
-        ctx.fillText(st.wp.label, 0, -h / 2 + fs * 0.04);
+        ctx.fillText(st.wp.label, 0, -lift - h / 2 + fs * 0.05);
         ctx.restore();
       }
       ctx.globalAlpha = 1;
@@ -370,13 +350,11 @@ export class Renderer {
       const w = Math.min(cw - u * 8, Math.max(tw, sw) + fs * 1.3);
       const h = (s.title ? fs * 1.45 : fs * 0.5) + (s.subtitle ? sfs * 1.7 : fs * 0.1);
       const y = u * 6 + (1 - frame.titleAlpha) * -u * 3;
-      ctx.shadowColor = 'rgba(15,23,42,0.22)';
-      ctx.shadowBlur = u * 2.4;
-      ctx.shadowOffsetY = u * 0.5;
       ctx.fillStyle = card;
-      roundRect(ctx, cw / 2 - w / 2, y, w, h, u * 2.4);
-      ctx.fill();
-      ctx.shadowColor = 'transparent';
+      ctx.fillRect(cw / 2 - w / 2, y, w, h);
+      ctx.strokeStyle = dark ? 'rgba(255,255,255,0.3)' : 'rgba(31,35,38,0.3)';
+      ctx.lineWidth = Math.max(1, u * 0.15);
+      ctx.strokeRect(cw / 2 - w / 2, y, w, h);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
       let ty = y + fs * 0.3;
@@ -406,12 +384,11 @@ export class Renderer {
       const w = tw + iconSize + fs * 1.7;
       const x = u * 3;
       const y = ch - u * 3 - h - u * 2.5;
-      ctx.shadowColor = 'rgba(15,23,42,0.18)';
-      ctx.shadowBlur = u * 1.4;
       ctx.fillStyle = card;
-      roundRect(ctx, x, y, w, h, h / 2);
-      ctx.fill();
-      ctx.shadowColor = 'transparent';
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = dark ? 'rgba(255,255,255,0.3)' : 'rgba(31,35,38,0.3)';
+      ctx.lineWidth = Math.max(1, u * 0.15);
+      ctx.strokeRect(x, y, w, h);
       const glyph = glyphImage(frame.head ? frame.head.icon : 'Route', frame.head?.color ?? ink);
       if (glyph.complete && glyph.naturalWidth) ctx.drawImage(glyph, x + fs * 0.6, y + (h - iconSize) / 2, iconSize, iconSize);
       ctx.textBaseline = 'middle';
@@ -461,9 +438,4 @@ export class Renderer {
       setTimeout(r, 200);
     });
   }
-}
-
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, Math.min(r, h / 2, w / 2));
 }
