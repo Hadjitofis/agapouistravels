@@ -85,8 +85,13 @@
             <input id="search" type="search" autocomplete="off" spellcheck="false" placeholder="Where to? City, country or airport code" />
             <ul class="search-results" id="search-results" hidden></ul>
           </div>
+          <div class="journey-head" id="journey-head" hidden>
+            <span id="journey-count"></span>
+            <button class="small-btn" id="btn-clear" type="button"><i data-icon="Trash2" data-size="14"></i> Clear all stops</button>
+          </div>
           <ol class="journey" id="stops"></ol>
           <div class="empty" id="stops-empty" hidden>
+            <img class="empty-photo" src="/src/assets/photo.jpg" alt="" width="1200" height="675" decoding="async" />
             <h3>Where does your trip start?</h3>
             <p>Type a city, country or airport code above. To add a whole trip at once, paste a list with one place per line.</p>
             <p>You can also tap the map with <b>Add on map</b> switched on, or import a GPX/KML file from the <b>…</b> menu.</p>

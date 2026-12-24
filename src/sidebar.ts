@@ -258,6 +258,8 @@ let dragId: string | null = null;
 export function renderStops(p: Project, hooks: SidebarHooks) {
   const ol = $<HTMLOListElement>('#stops');
   $('#stops-empty').hidden = p.waypoints.length > 0;
+  $('#journey-head').hidden = p.waypoints.length === 0;
+  $('#journey-count').textContent = p.waypoints.length === 1 ? '1 stop' : `${p.waypoints.length} stops`;
   ol.replaceChildren(
     ...p.waypoints.flatMap((w, i) => {
       const items: HTMLElement[] = [stopCard(p, w.id, i, hooks)];

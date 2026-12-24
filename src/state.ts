@@ -150,29 +150,25 @@ export function normalize(p: Partial<Project>): Project {
 
 type Listener = (p: Project, opts: { structural: boolean }) => void;
 
-/** Where older versions autosaved the trip; cleared on load. */
-const LEGACY_SAVE_KEY = 'tmv:project:v1';
-
-function emptyProject(): Project {
-  return { version: 3, waypoints: [], segments: {}, settings: { ...DEFAULT_SETTINGS } };
-}
+const SAVE_KEY = 'tmv:project:v1';
 
 class Store {
   project: Project;
   private listeners = new Set<Listener>();
   private undoStack: string[] = [];
   private redoStack: string[] = [];
+  private saveTimer = 0;
   private lastSnapshotAt = 0;
 
   constructor() {
-    // Every visit starts with an empty trip. Nothing is kept in the browser;
-    // use "Save trip to a file" or a share link to keep a trip.
-    this.project = emptyProject();
+    let loaded: Project | null = null;
     try {
-      localStorage.removeItem(LEGACY_SAVE_KEY);
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (raw) loaded = normalize(JSON.parse(raw));
     } catch {
-      /* storage unavailable */
+      loaded = null;
     }
+    this.project = loaded ?? { version: 3, waypoints: [], segments: {}, settings: { ...DEFAULT_SETTINGS } };
   }
 
   subscribe(fn: Listener): () => void {
@@ -224,6 +220,14 @@ class Store {
 
   private emit(structural: boolean) {
     for (const l of this.listeners) l(this.project, { structural });
+    clearTimeout(this.saveTimer);
+    this.saveTimer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(this.project));
+      } catch {
+        /* storage full — ignore */
+      }
+    }, 300);
   }
 }
 

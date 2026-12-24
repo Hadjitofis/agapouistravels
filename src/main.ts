@@ -452,10 +452,19 @@ menuPop.addEventListener('click', async (e) => {
       setTimeout(fitAll, 50);
       break;
     case 'clear':
-      if (confirm('Remove all stops? You can undo this with Ctrl+Z.')) store.update((p) => ((p.waypoints = []), (p.segments = {})), { structural: true });
+      clearStops();
       break;
   }
 });
+
+function clearStops() {
+  if (!store.project.waypoints.length) return;
+  if (!confirm('Remove all stops? You can undo this with Ctrl+Z.')) return;
+  setEditMode();
+  store.update((p) => ((p.waypoints = []), (p.segments = {})), { structural: true });
+  toast('All stops removed. Press Ctrl+Z to undo.');
+}
+$('#btn-clear').addEventListener('click', clearStops);
 
 $('#btn-undo').addEventListener('click', () => store.undo());
 $('#btn-redo').addEventListener('click', () => store.redo());
@@ -767,8 +776,3 @@ document.fonts.load('600 16px "Noto Sans Variable"').then(() => draw()).catch(()
 
 // Dev-only handle for debugging in the console.
 if (import.meta.env.DEV) Object.assign(globalThis, { __tmv: { renderer, store } });
-
-// Trips are not kept between visits, so warn before closing with unsaved stops.
-window.addEventListener('beforeunload', (e) => {
-  if (store.project.waypoints.length && !exporting) e.preventDefault();
-});

@@ -1659,3 +1659,30 @@ dialog::backdrop {
   padding-bottom: 14px;
   border-bottom: 2px solid var(--ink);
 }
+
+.journey-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: -8px 0 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.journey-head .small-btn:hover {
+  border-color: var(--brown-red);
+  color: var(--brown-red);
+}
+
+.empty-photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 0 18px;
+  border-radius: 2px;
+}
+
+.journey-head[hidden] {
+  display: none;
+}

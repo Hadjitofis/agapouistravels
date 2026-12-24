@@ -15,7 +15,7 @@ Turn a list of stops into an animated travel-route map video, entirely in the br
   - *Real-time* (`MediaRecorder` on a composited canvas) produces WebM (MP4 on Safari).
   - *Frame-perfect* (WebCodecs via `mediabunny`) renders every frame after its tiles have loaded and writes exact timestamps, as MP4/H.264 or WebM.
   - *Convert to MP4* uses `ffmpeg.wasm` with the **single-threaded** core, so it needs no `SharedArrayBuffer` and no COOP/COEP headers.
-- **Projects:** every visit starts with an empty trip and nothing is stored in the browser. The page asks before closing if a trip has stops. Undo/redo, save/open `.json`, and compressed share links (`#p=…`).
+- **Projects:** autosave to `localStorage` (a first visit starts empty), a *Clear all stops* button above the list, undo/redo, save/open `.json`, and compressed share links (`#p=…`).
 
 ## Develop
 
