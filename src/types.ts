@@ -1,0 +1,74 @@
+export type LngLat = [number, number];
+
+export type TransportMode = 'air' | 'car' | 'train' | 'sea' | 'walk' | 'jump';
+
+/** How a segment's path is produced. `auto` picks per mode (road routing for car/walk, arcs for air...). */
+export type PathSource = 'auto' | 'straight' | 'custom';
+
+export interface Waypoint {
+  id: string;
+  name: string;
+  label: string;
+  lng: number;
+  lat: number;
+  /** Emoji or flag shown next to the label. */
+  emoji: string;
+  /** Seconds the camera rests at this stop. */
+  dwell: number;
+}
+
+export interface Segment {
+  /** Segments are keyed by the id of the waypoint they start from. */
+  fromId: string;
+  mode: TransportMode;
+  color: string;
+  width: number;
+  dashed: boolean;
+  /** Travel time in seconds. */
+  duration: number;
+  /** Icon drawn at the head of the line ('' = default for mode). */
+  icon: string;
+  pathSource: PathSource;
+  /** Sea / custom curve control points between start and end. */
+  via: LngLat[];
+  /** Imported GPS track; used when pathSource === 'custom'. */
+  track?: LngLat[];
+}
+
+export type CameraMode = 'follow' | 'overview' | 'cinematic';
+
+export interface VideoSettings {
+  title: string;
+  subtitle: string;
+  aspect: '16:9' | '9:16' | '1:1' | '4:5';
+  resolution: 720 | 1080 | 1440;
+  fps: 24 | 30 | 60;
+  mapStyle: string;
+  globe: boolean;
+  camera: CameraMode;
+  pitch: number;
+  stopZoom: number;
+  intro: number;
+  outro: number;
+  showLabels: boolean;
+  showFuturePath: boolean;
+  showStats: boolean;
+  labelTheme: 'light' | 'dark';
+  bitrateMbps: number;
+}
+
+export interface Project {
+  version: 1;
+  waypoints: Waypoint[];
+  segments: Record<string, Segment>;
+  settings: VideoSettings;
+}
+
+export interface GeoResult {
+  name: string;
+  detail: string;
+  lng: number;
+  lat: number;
+  cc: string;
+  source: 'offline' | 'nominatim' | 'coords';
+}

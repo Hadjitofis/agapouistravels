@@ -1,0 +1,25 @@
+{
+  "name": "travel-map-video",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "cities": "node scripts/build-cities.mjs"
+  },
+  "dependencies": {
+    "@ffmpeg/core": "^0.13.0",
+    "@ffmpeg/ffmpeg": "^0.13.0",
+    "@ffmpeg/util": "^0.13.0",
+    "@tmcw/togeojson": "^7.1.4",
+    "maplibre-gl": "^6.23.1",
+    "mediabunny": "^1.66.8"
+  },
+  "devDependencies": {
+    "@types/geojson": "^7946.0.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

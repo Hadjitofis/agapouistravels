@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Create animated travel-route map videos in your browser. Free, open-source, no account needed." />
+    <meta name="theme-color" content="#14161c" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗺️</text></svg>" />
+    <title>Travel Map Video</title>
+  </head>
+  <body>
+    <div id="app">
+      <aside class="sidebar" id="sidebar">
+        <header class="brand">
+          <div class="brand-name"><span class="logo">🗺️</span> Travel Map Video</div>
+          <div class="brand-actions">
+            <button class="icon-btn" id="btn-undo" title="Undo (Ctrl+Z)">↶</button>
+            <button class="icon-btn" id="btn-redo" title="Redo (Ctrl+Shift+Z)">↷</button>
+            <div class="menu">
+              <button class="icon-btn" id="btn-menu" title="Project menu" aria-haspopup="true">☰</button>
+              <div class="menu-pop" id="menu-pop" hidden>
+                <button data-action="import-gps">📂 Import GPX / KML / GeoJSON…</button>
+                <button data-action="open">📁 Open project (.json)…</button>
+                <button data-action="save">💾 Save project (.json)</button>
+                <button data-action="share">🔗 Copy share link</button>
+                <hr />
+                <button data-action="reverse">⇅ Reverse route</button>
+                <button data-action="demo">✨ Load demo trip</button>
+                <button data-action="clear">🗑️ Clear all stops</button>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <nav class="tabs" role="tablist">
+          <button class="tab active" data-tab="route" role="tab">Route</button>
+          <button class="tab" data-tab="video" role="tab">Video</button>
+        </nav>
+
+        <section class="panel" id="panel-route">
+          <div class="search">
+            <input id="search" type="search" autocomplete="off" spellcheck="false" placeholder="Add a stop: city, address or “lat, lng”" />
+            <ul class="search-results" id="search-results" hidden></ul>
+          </div>
+          <ol class="stops" id="stops"></ol>
+          <p class="empty" id="stops-empty" hidden>No stops yet. Search above, click <b>＋ Add on click</b> and tap the map, or import a GPS file.</p>
+        </section>
+
+        <section class="panel" id="panel-video" hidden></section>
+
+        <footer class="sidebar-foot">
+          <span id="trip-summary"></span>
+          <span class="credits">Map data © OpenStreetMap contributors · Cities: GeoNames (CC BY 4.0) · Routing: OSRM</span>
+        </footer>
+      </aside>
+
+      <main class="main">
+        <div class="toolbar">
+          <div class="group">
+            <button class="chip" id="btn-addclick" title="Click the map to add stops">＋ Add on click</button>
+            <button class="chip" id="btn-fit" title="Fit the whole route">⤢ Fit</button>
+          </div>
+          <div class="group">
+            <select id="quick-aspect" title="Aspect ratio">
+              <option value="16:9">16:9 · Landscape</option>
+              <option value="9:16">9:16 · Story / Reel</option>
+              <option value="1:1">1:1 · Square</option>
+              <option value="4:5">4:5 · Portrait</option>
+            </select>
+            <select id="quick-style" title="Map style"></select>
+            <label class="chip toggle"><input type="checkbox" id="quick-globe" /> 🌍 Globe</label>
+          </div>
+        </div>
+
+        <div class="stage" id="stage">
+          <div class="map-box" id="map-box">
+            <div id="map"></div>
+            <div class="mode-badge" id="mode-badge">EDIT</div>
+          </div>
+        </div>
+
+        <div class="transport">
+          <button class="play" id="btn-play" title="Play (Space)">▶</button>
+          <button class="icon-btn" id="btn-edit" title="Back to edit view (Esc)">✎</button>
+          <input type="range" id="scrub" min="0" max="1000" value="0" step="1" />
+          <span class="time" id="time">0.0 / 0.0 s</span>
+          <button class="export-btn" id="btn-export">⬇ Export video</button>
+        </div>
+      </main>
+    </div>
+
+    <dialog id="export-dialog">
+      <form method="dialog" class="export-form" id="export-form">
+        <h2>Export video</h2>
+        <div class="export-size" id="export-size"></div>
+        <fieldset>
+          <legend>Method</legend>
+          <label class="radio"><input type="radio" name="method" value="realtime" checked />
+            <span><b>Real-time · MediaRecorder</b><small>Records while playing. Fast, works in every modern browser. Output WebM (MP4 on Safari).</small></span></label>
+          <label class="radio" id="method-webcodecs"><input type="radio" name="method" value="frames" />
+            <span><b>Frame-perfect · WebCodecs</b><small>Renders frame by frame and waits for every map tile. Exact timing, no stutter, direct MP4. Slower.</small></span></label>
+        </fieldset>
+        <fieldset id="opts-realtime">
+          <label class="check"><input type="checkbox" name="warm" checked /> Pre-load map tiles first (smoother recording)</label>
+          <label class="check"><input type="checkbox" name="mp4" /> Convert to MP4 with ffmpeg.wasm (in-browser, ~35 MB one-time download)</label>
+        </fieldset>
+        <fieldset id="opts-frames" hidden>
+          <label>Container
+            <select name="container"><option value="mp4">MP4 (H.264)</option><option value="webm">WebM (VP9)</option></select>
+          </label>
+        </fieldset>
+        <p class="note">Keep this tab visible while exporting: browsers pause background tabs.</p>
+        <div class="progress" id="export-progress" hidden>
+          <div class="bar"><div id="export-bar"></div></div>
+          <div class="msg" id="export-msg"></div>
+        </div>
+        <div class="result" id="export-result" hidden>
+          <video id="export-video" controls playsinline></video>
+          <div class="result-actions">
+            <a class="primary" id="export-download">⬇ Download</a>
+            <button type="button" class="secondary" id="export-to-mp4" hidden>Convert to MP4</button>
+          </div>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" class="secondary" id="export-cancel">Close</button>
+          <button type="button" class="primary" id="export-start">Start export</button>
+        </div>
+      </form>
+    </dialog>
+
+    <input type="file" id="file-gps" accept=".gpx,.kml,.tcx,.geojson,.json" multiple hidden />
+    <input type="file" id="file-project" accept=".json,application/json" hidden />
+    <div class="toast" id="toast" hidden></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
