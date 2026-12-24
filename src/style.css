@@ -1628,17 +1628,35 @@ dialog::backdrop {
 
 .toast {
   position: fixed;
-  bottom: 96px;
-  left: 50%;
-  transform: translateX(-50%);
+  /* bottom-left, over the trip list rather than the map */
+  bottom: 72px;
+  left: 20px;
+  max-width: calc(var(--sidebar) - 40px);
+  animation: toast-in 0.18s ease-out;
   background: var(--green);
   color: var(--vanilla);
   padding: 11px 16px;
   border-radius: 3px;
   border-left: 4px solid var(--honey-bronze);
   z-index: 100;
-  max-width: 90vw;
   font-size: 13.5px;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (max-width: 900px) {
+  .toast {
+    top: 10px;
+    bottom: auto;
+    left: 10px;
+    right: 10px;
+    max-width: none;
+  }
 }
 
 .maplibregl-ctrl-attrib {
@@ -1864,4 +1882,68 @@ dialog::backdrop {
 
 .r-detail.r-wrap {
   white-space: normal;
+}
+
+/* "Add stop here" on each leg */
+.leg-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.leg-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  border: 1px dashed var(--rule-strong);
+  border-radius: 3px;
+  background: transparent;
+  padding: 3px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.leg-add:hover,
+.leg-add.on {
+  border-style: solid;
+  border-color: var(--green);
+  color: var(--green);
+  background: #fff;
+}
+
+.insert-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--honey-bronze);
+  background: var(--paper-2);
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.insert-banner[hidden] {
+  display: none;
+}
+
+.insert-banner .ic {
+  color: var(--green);
+}
+
+.insert-banner span {
+  flex: 1;
+}
+
+@media (max-width: 380px) {
+  .leg-add span {
+    display: none;
+  }
+}
+
+.leg-pill .meta {
+  white-space: nowrap;
 }

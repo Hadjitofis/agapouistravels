@@ -23,7 +23,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = 
 export const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
 
 let toastTimer = 0;
-export function toast(msg: string, ms = 2800) {
+export function toast(msg: string, ms = 1800) {
   const el = $('#toast');
   el.textContent = msg;
   el.hidden = false;

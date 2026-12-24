@@ -483,10 +483,9 @@ menuPop.addEventListener('click', async (e) => {
 
 function clearStops() {
   if (!store.project.waypoints.length) return;
-  if (!confirm('Remove all stops? You can undo this with Ctrl+Z.')) return;
+  if (!confirm('Remove all stops?')) return;
   setEditMode();
   store.update((p) => ((p.waypoints = []), (p.segments = {})), { structural: true });
-  toast('All stops removed. Press Ctrl+Z to undo.');
 }
 $('#btn-clear').addEventListener('click', clearStops);
 

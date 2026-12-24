@@ -27,6 +27,64 @@ export interface SidebarHooks {
 const MODES = Object.keys(MODE_INFO) as TransportMode[];
 let openLeg: string | null = null;
 
+/** When set, new stops go right after this stop instead of at the end. */
+let insertAfter: string | null = null;
+
+/** Start adding a stop between `afterId` and the stop after it. */
+export function startInsert(afterId: string) {
+  insertAfter = afterId;
+  renderInsertBanner();
+  const panel = $('#panel-route');
+  panel.scrollTo({ top: 0, behavior: 'smooth' });
+  $<HTMLInputElement>('#search').focus({ preventScroll: true });
+}
+
+function cancelInsert() {
+  insertAfter = null;
+  renderInsertBanner();
+}
+
+function renderInsertBanner() {
+  const banner = $('#insert-banner');
+  const p = store.project;
+  const i = insertAfter ? p.waypoints.findIndex((w) => w.id === insertAfter) : -1;
+  if (i < 0 || i >= p.waypoints.length - 1) insertAfter = null;
+  banner.hidden = !insertAfter;
+  $<HTMLInputElement>('#search').placeholder = insertAfter ? 'Which place goes here?' : 'Where to? City, country or airport code';
+  if (!insertAfter) return;
+  banner.replaceChildren(
+    icon('CornerDownRight', 15),
+    h('span', {}, 'Adding between ', h('b', {}, p.waypoints[i].label), ' and ', h('b', {}, p.waypoints[i + 1].label)),
+    h('button', { type: 'button', class: 'link-btn', onclick: cancelInsert }, 'Cancel'),
+  );
+}
+
+/**
+ * Put new stops in the trip: after `insertAfter` if set, otherwise at the end.
+ * Inserted stops inherit the style of the leg they split; `mode` overrides how
+ * you travel to each new stop (flights by default at the end of the trip).
+ */
+function insertStops(p: Project, items: { name: string; lng: number; lat: number; mode?: TransportMode }[]) {
+  let at = insertAfter ? p.waypoints.findIndex((w) => w.id === insertAfter) + 1 : 0;
+  if (at <= 0) at = p.waypoints.length;
+  for (const it of items) {
+    const w = makeWaypoint({ name: it.name, lng: it.lng, lat: it.lat });
+    const prev = p.waypoints[at - 1];
+    const next = p.waypoints[at];
+    if (prev) {
+      const old = p.segments[prev.id];
+      const middle = !!next && !!old;
+      const modeIn = it.mode ?? (middle ? old.mode : 'air');
+      const style = middle && modeIn === old.mode ? { color: old.color, width: old.width, dashed: old.dashed } : {};
+      p.segments[prev.id] = { ...makeSegment(prev, w, modeIn), ...style };
+      if (middle) p.segments[w.id] = { ...makeSegment(w, next, old.mode), color: old.color, width: old.width, dashed: old.dashed };
+    }
+    p.waypoints.splice(at, 0, w);
+    at++;
+  }
+  if (insertAfter) insertAfter = p.waypoints[at - 1].id; // keep adding in order
+}
+
 // ================================================================ search
 
 type Item =
@@ -115,18 +173,9 @@ export function initSearch() {
   };
 
   const choose = (r: GeoResult) => {
-    store.update(
-      (p) => {
-        const w = makeWaypoint({ name: r.name, lng: r.lng, lat: r.lat });
-        const last = p.waypoints[p.waypoints.length - 1];
-        if (last) {
-          const prevMode = p.waypoints.length > 1 ? p.segments[p.waypoints[p.waypoints.length - 2].id]?.mode : undefined;
-          p.segments[last.id] = makeSegment(last, w, prevMode ?? 'air');
-        }
-        p.waypoints.push(w);
-      },
-      { structural: true },
-    );
+    const inserting = !!insertAfter;
+    store.update((p) => insertStops(p, [{ name: r.name, lng: r.lng, lat: r.lat }]), { structural: true });
+    if (inserting) cancelInsert();
     input.value = '';
     items = [];
     expanded = null;
@@ -244,6 +293,7 @@ export function initSearch() {
       activate(items[active]);
       return;
     } else if (e.key === 'Escape') {
+      if (!items.length) cancelInsert();
       items = [];
       expanded = null;
     } else return;
@@ -271,26 +321,18 @@ async function addPlaceList(list: PlaceItem[]) {
       found[i] = null;
     }
   }
-  const places = found.flatMap((r, i) => (r ? [{ r, mode: list[i].mode ?? 'air' }] : []));
+  const places = found.flatMap((r, i) => (r ? [{ name: r.name, lng: r.lng, lat: r.lat, mode: list[i].mode }] : []));
   if (places.length) {
-    store.update(
-      (p) => {
-        for (const { r, mode } of places) {
-          const w = makeWaypoint({ name: r.name, lng: r.lng, lat: r.lat });
-          const last = p.waypoints[p.waypoints.length - 1];
-          if (last) p.segments[last.id] = makeSegment(last, w, mode);
-          p.waypoints.push(w);
-        }
-      },
-      { structural: true },
-    );
+    const inserting = !!insertAfter;
+    store.update((p) => insertStops(p, places), { structural: true });
+    if (inserting) cancelInsert();
   }
   const failed = names.filter((_, i) => !found[i]);
   toast(
     failed.length
       ? `Added ${places.length} of ${names.length} places. Couldn't find: ${failed.join(', ')}`
       : `Added ${places.length} places to your trip.`,
-    failed.length ? 7000 : 3000,
+    failed.length ? 5000 : 1500,
   );
   window.dispatchEvent(new CustomEvent('tmv:fit'));
 }
@@ -303,6 +345,7 @@ export function renderStops(p: Project, hooks: SidebarHooks) {
   const ol = $<HTMLOListElement>('#stops');
   $('#stops-empty').hidden = p.waypoints.length > 0;
   $('#journey-head').hidden = p.waypoints.length === 0;
+  renderInsertBanner();
   $('#journey-count').textContent = p.waypoints.length === 1 ? '1 stop' : `${p.waypoints.length} stops`;
   ol.replaceChildren(
     ...p.waypoints.flatMap((w, i) => {
@@ -473,13 +516,24 @@ function legRow(p: Project, seg: Segment, hooks: SidebarHooks): HTMLElement {
     meta ? h('span', { class: 'meta' }, meta) : null,
     h('span', { class: 'chev' }, icon('ChevronDown', 16)),
   );
+  const addHere = h(
+    'button',
+    {
+      class: `leg-add${insertAfter === id ? ' on' : ''}`,
+      type: 'button',
+      title: `Add a stop between ${fromWp?.label ?? ''} and ${toWp?.label ?? ''}`,
+      onclick: () => startInsert(id),
+    },
+    icon('Plus', 14),
+    h('span', {}, 'Add stop'),
+  );
   const statusEl = h(
     'span',
     { class: `leg-status ${status ?? ''}`, dataset: { status: id } },
     status === 'loading' ? 'Finding the road…' : status === 'fallback' ? 'Road route unavailable, using a straight line' : '',
   );
 
-  const li = h('li', { class: `leg${open ? ' open' : ''}`, dataset: { seg: id } }, pill, statusEl);
+  const li = h('li', { class: `leg${open ? ' open' : ''}`, dataset: { seg: id } }, h('div', { class: 'leg-line' }, pill, addHere), statusEl);
   if (!open) return li;
 
   // ---- editor ----
