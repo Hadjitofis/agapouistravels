@@ -10,40 +10,54 @@
     <style>
       body.locked #app { display: none; }
       #gate {
-        position: fixed; inset: 0; display: grid; place-items: center; padding: 24px;
-        background: #fbf8f1; color: #1d2124;
+        position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(340px, 1fr);
+        background: #fff3b0; color: #1d2124;
         font: 400 15px/1.45 'Noto Sans Variable', 'Noto Sans', system-ui, sans-serif;
       }
-      #gate form { width: min(420px, 100%); border-top: 6px solid #540b0e; padding-top: 26px; }
+      #gate .gate-photo { position: relative; background: #335c67; overflow: hidden; }
+      #gate .gate-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 60% 30%; }
+      #gate .gate-side { display: grid; place-items: center; padding: 40px 32px; border-left: 10px solid #335c67; }
+      #gate form { width: min(400px, 100%); }
+      #gate .gate-rule { height: 6px; width: 72px; background: #e09f3e; margin-bottom: 22px; }
       #gate h1 {
-        margin: 0 0 22px; color: #540b0e; font-size: 34px; line-height: 1.02;
+        margin: 0 0 24px; color: #540b0e; font-size: 40px; line-height: 1;
         font-stretch: 72%; font-weight: 800;
       }
       #gate input {
         width: 100%; box-sizing: border-box; padding: 12px; font: inherit; font-size: 17px;
-        border: 1px solid #cbbfa6; border-bottom: 2px solid #1d2124; border-radius: 3px;
-        background: #fff; outline: none;
+        border: 1px solid #335c67; border-bottom: 3px solid #335c67; border-radius: 3px;
+        background: #fffdf2; color: #1d2124; outline: none;
       }
-      #gate input:focus { border-bottom-color: #540b0e; }
-      #gate input[aria-invalid] { border-bottom-color: #9e2a2b; }
-      #gate .gate-hint { margin: 8px 0 0; font-size: 13px; color: #8a9296; opacity: 0.6; }
-      #gate .gate-error { margin: 8px 0 0; font-size: 13px; color: #9e2a2b; }
+      #gate input:focus { border-color: #540b0e; }
+      #gate input[aria-invalid] { border-color: #9e2a2b; }
+      #gate .gate-hint { margin: 8px 0 0; font-size: 13px; color: #335c67; opacity: 0.55; }
+      #gate .gate-error { margin: 8px 0 0; font-size: 13px; font-weight: 600; color: #9e2a2b; }
       #gate button {
-        margin-top: 20px; height: 44px; padding: 0 22px; border: 0; border-radius: 3px;
-        background: #540b0e; color: #fff3b0; font: inherit; font-weight: 700; cursor: pointer;
+        margin-top: 22px; height: 46px; padding: 0 26px; border: 0; border-radius: 3px;
+        background: #335c67; color: #fff3b0; font: inherit; font-weight: 700; cursor: pointer;
+        box-shadow: inset 0 -3px 0 #e09f3e;
       }
-      #gate button:hover { background: #3e0709; }
+      #gate button:hover { background: #284952; }
+      @media (max-width: 760px) {
+        #gate { grid-template-columns: 1fr; grid-template-rows: 46vh 1fr; overflow-y: auto; }
+        #gate .gate-side { border-left: 0; border-top: 8px solid #335c67; padding: 28px 22px; place-items: start center; }
+        #gate h1 { font-size: 32px; }
+      }
     </style>
   </head>
   <body class="locked">
     <div id="gate">
+      <div class="gate-photo"><img src="/src/assets/gate.jpg" alt="" width="1000" height="750" /></div>
+      <div class="gate-side">
       <form id="gate-form" autocomplete="off">
+        <div class="gate-rule"></div>
         <h1><label for="gate-input">Where was almost our first kiss?</label></h1>
         <input id="gate-input" type="text" autocapitalize="none" spellcheck="false" />
         <p class="gate-hint">hint: high</p>
         <p class="gate-error" id="gate-error" hidden>Not quite. Try again.</p>
         <button type="submit">Enter</button>
       </form>
+      </div>
     </div>
     <div id="app">
       <aside class="sidebar" id="sidebar">
