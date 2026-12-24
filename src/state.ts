@@ -123,7 +123,15 @@ export function normalize(p: Partial<Project>): Project {
   const waypoints = (p.waypoints ?? [])
     .filter((w) => Number.isFinite(w?.lng) && Number.isFinite(w?.lat))
     // v3 halved the stay at each stop; older saved trips are halved too.
-    .map(({ id, name, label, lng, lat, dwell }) => ({ id, name, label: label ?? name, lng, lat, dwell: (p.version ?? 1) < 3 ? (dwell ?? 1) / 2 : dwell ?? 0.5 }));
+    .map(({ id, name, label, lng, lat, dwell, cc }) => ({
+      id,
+      name,
+      label: label ?? name,
+      lng,
+      lat,
+      dwell: (p.version ?? 1) < 3 ? (dwell ?? 1) / 2 : dwell ?? 0.5,
+      ...(cc ? { cc } : {}),
+    }));
   const legacy = (p.version ?? 1) < 2;
   const segments: Record<string, Segment> = {};
   waypoints.forEach((w, i) => {

@@ -373,6 +373,7 @@ button {
 
 /* ================================================================ journey (a list, not cards) */
 .journey {
+  position: relative;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -396,12 +397,20 @@ button {
   opacity: 0.35;
 }
 
-.stop.drop-before {
-  box-shadow: 0 -2px 0 0 var(--honey-bronze);
+/* where a dragged stop will land */
+.drop-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--honey-bronze);
+  pointer-events: none;
+  z-index: 2;
 }
 
-.stop.drop-after {
-  box-shadow: 0 2px 0 0 var(--honey-bronze);
+.drop-line[hidden] {
+  display: none;
 }
 
 .handle {
@@ -1946,4 +1955,28 @@ dialog::backdrop {
 
 .leg-pill .meta {
   white-space: nowrap;
+}
+
+/* "Greece, Athens": country, then the editable stop name */
+.stop-title {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+}
+
+.stop-country {
+  flex: none;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.stop-title .label-in {
+  flex: 1;
+  min-width: 0;
 }

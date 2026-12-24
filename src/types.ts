@@ -13,6 +13,8 @@ export interface Waypoint {
   lat: number;
   /** Seconds the camera rests at this stop. */
   dwell: number;
+  /** ISO country code, when known from search (otherwise looked up from the nearest city). */
+  cc?: string;
 }
 
 export interface Segment {

@@ -10,6 +10,7 @@ Turn a list of stops into an animated travel-route map video, entirely in the br
 - **Route ahead:** an optional faint preview of the whole route that fades with distance, so the final destination is barely visible.
 - **Password wall:** the site opens with a question. Only a SHA-256 hash of the answer is shipped (see `src/gate.ts`). This is a privacy screen, not real security, because the site is static.
 - **Trip lists:** type or paste places separated by new lines, commas, semicolons or just spaces (phones often turn pasted line breaks into spaces; multi-word names like "North Macedonia" are recognised). Add `-train`, `-car`, `-bus`, `-boat`, `-walk`, `-bike` or `-skip` after a place to set how you travel to it; the default is a flight.
+- **Trip list:** each stop reads "Country, City"; drag stops to reorder them (a line marks the exact gap the stop will land in).
 - **Insert a stop:** every leg has an *Add stop* button; the next place you search for (or a pasted list) goes between those two stops and keeps that leg's style.
 - **Adding on the map:** *Add on map* looks up the country you tap (Nominatim reverse geocoding) and adds the nearest bundled city in that country. *Add exact point* adds the tapped coordinates as they are.
 - **Playback speed:** the speed button next to *Create video* has presets for 0.5×, 1×, 1.5× and 2×, plus a slider for anything in between. It scales the whole video (travel, stays, intro and ending), shows the new video length, and is saved with the project and in share links.

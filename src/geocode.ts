@@ -365,6 +365,12 @@ export function resolvePlaceOffline(q: string): GeoResult | null {
   return null;
 }
 
+/** Country name for a stop: its stored code, else the country of the nearest known city. */
+export function stopCountry(w: { lng: number; lat: number; cc?: string }): string {
+  const cc = w.cc || nearestCity(w.lng, w.lat, 80)?.cc;
+  return cc ? countryName(cc) : '';
+}
+
 /**
  * Nearest bundled city to a point (used to name imported / dropped points).
  * With `cc`, only cities in that country are considered.

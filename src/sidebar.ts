@@ -9,6 +9,7 @@ import {
   type PlaceItem,
   searchNominatim,
   searchOffline,
+  stopCountry,
   type CountryHit,
 } from './geocode';
 import { defaultVia, formatDistance } from './geo';
@@ -64,11 +65,11 @@ function renderInsertBanner() {
  * Inserted stops inherit the style of the leg they split; `mode` overrides how
  * you travel to each new stop (flights by default at the end of the trip).
  */
-function insertStops(p: Project, items: { name: string; lng: number; lat: number; mode?: TransportMode }[]) {
+function insertStops(p: Project, items: { name: string; lng: number; lat: number; cc?: string; mode?: TransportMode }[]) {
   let at = insertAfter ? p.waypoints.findIndex((w) => w.id === insertAfter) + 1 : 0;
   if (at <= 0) at = p.waypoints.length;
   for (const it of items) {
-    const w = makeWaypoint({ name: it.name, lng: it.lng, lat: it.lat });
+    const w = makeWaypoint({ name: it.name, lng: it.lng, lat: it.lat, ...(it.cc ? { cc: it.cc } : {}) });
     const prev = p.waypoints[at - 1];
     const next = p.waypoints[at];
     if (prev) {
@@ -174,7 +175,7 @@ export function initSearch() {
 
   const choose = (r: GeoResult) => {
     const inserting = !!insertAfter;
-    store.update((p) => insertStops(p, [{ name: r.name, lng: r.lng, lat: r.lat }]), { structural: true });
+    store.update((p) => insertStops(p, [{ name: r.name, lng: r.lng, lat: r.lat, cc: r.cc }]), { structural: true });
     if (inserting) cancelInsert();
     input.value = '';
     items = [];
@@ -321,7 +322,7 @@ async function addPlaceList(list: PlaceItem[]) {
       found[i] = null;
     }
   }
-  const places = found.flatMap((r, i) => (r ? [{ name: r.name, lng: r.lng, lat: r.lat, mode: list[i].mode }] : []));
+  const places = found.flatMap((r, i) => (r ? [{ name: r.name, lng: r.lng, lat: r.lat, cc: r.cc, mode: list[i].mode }] : []));
   if (places.length) {
     const inserting = !!insertAfter;
     store.update((p) => insertStops(p, places), { structural: true });
@@ -340,9 +341,72 @@ async function addPlaceList(list: PlaceItem[]) {
 // ================================================================ journey list
 
 let dragId: string | null = null;
+/** Where a dragged stop would land: 0 = before the first stop, n = after the last. */
+let dropSlot = -1;
+
+function hideDropLine() {
+  dropSlot = -1;
+  const line = document.getElementById('drop-line');
+  if (line) line.hidden = true;
+}
+
+/**
+ * Reordering: the whole list is one drop zone (leg rows included), and a
+ * single line marks the gap the stop will land in, between the previous
+ * stop's leg and the next stop.
+ */
+function initListDrop(ol: HTMLOListElement) {
+  if (ol.dataset.dropReady) return;
+  ol.dataset.dropReady = '1';
+  const stops = () => [...ol.querySelectorAll<HTMLElement>(':scope > .stop')];
+  ol.addEventListener('dragover', (e) => {
+    if (!dragId) return;
+    e.preventDefault();
+    const items = stops();
+    const from = items.findIndex((li) => li.dataset.id === dragId);
+    let slot = items.findIndex((li) => {
+      const r = li.getBoundingClientRect();
+      return e.clientY < r.top + r.height / 2;
+    });
+    if (slot < 0) slot = items.length;
+    let line = document.getElementById('drop-line');
+    if (!line) {
+      line = h('div', { id: 'drop-line', class: 'drop-line' });
+      ol.append(line);
+    }
+    // Dropping right where it already is changes nothing: no line.
+    if (slot === from || slot === from + 1) return hideDropLine();
+    dropSlot = slot;
+    const olTop = ol.getBoundingClientRect().top;
+    const y = slot < items.length ? items[slot].getBoundingClientRect().top - olTop : ol.getBoundingClientRect().height;
+    line.style.top = `${Math.round(y) - 2}px`;
+    line.hidden = false;
+  });
+  ol.addEventListener('dragleave', (e) => {
+    if (!ol.contains(e.relatedTarget as Node | null)) hideDropLine();
+  });
+  ol.addEventListener('drop', (e) => {
+    e.preventDefault();
+    const fromId = dragId;
+    const slot = dropSlot;
+    hideDropLine();
+    if (!fromId || slot < 0) return;
+    store.update(
+      (pr) => {
+        const from = pr.waypoints.findIndex((x) => x.id === fromId);
+        if (from < 0) return;
+        const [moving] = pr.waypoints.splice(from, 1);
+        pr.waypoints.splice(from < slot ? slot - 1 : slot, 0, moving);
+        resetSeaCurves(pr);
+      },
+      { structural: true },
+    );
+  });
+}
 
 export function renderStops(p: Project, hooks: SidebarHooks) {
   const ol = $<HTMLOListElement>('#stops');
+  initListDrop(ol);
   $('#stops-empty').hidden = p.waypoints.length > 0;
   $('#journey-head').hidden = p.waypoints.length === 0;
   renderInsertBanner();
@@ -368,6 +432,7 @@ function stopCard(p: Project, id: string, index: number, hooks: SidebarHooks): H
     });
 
   const stayVal = h('span', { class: 'val' }, fmtSec(w.dwell));
+  const country = stopCountry(w);
   const sub = w.label && w.label !== w.name ? w.name : `${w.lat.toFixed(3)}, ${w.lng.toFixed(3)}`;
 
   const li = h(
@@ -378,14 +443,19 @@ function stopCard(p: Project, id: string, index: number, hooks: SidebarHooks): H
     h(
       'div',
       { class: 'stop-main' },
-      h('input', {
-        class: 'label-in',
-        value: w.label,
-        placeholder: w.name,
-        title: 'Name shown in the video',
-        'aria-label': 'Stop name',
-        oninput: (e: Event) => set((t) => (t.label = (e.target as HTMLInputElement).value)),
-      }),
+      h(
+        'div',
+        { class: 'stop-title' },
+        country ? h('span', { class: 'stop-country' }, `${country},`) : null,
+        h('input', {
+          class: 'label-in',
+          value: w.label,
+          placeholder: w.name,
+          title: 'Name shown in the video',
+          'aria-label': 'Stop name',
+          oninput: (e: Event) => set((t) => (t.label = (e.target as HTMLInputElement).value)),
+        }),
+      ),
       h('div', { class: 'stop-sub' }, icon('MapPin', 13), sub),
       h(
         'label',
@@ -440,34 +510,7 @@ function stopCard(p: Project, id: string, index: number, hooks: SidebarHooks): H
   li.addEventListener('dragend', () => {
     dragId = null;
     li.classList.remove('dragging');
-    document.querySelectorAll('.drop-before,.drop-after').forEach((n) => n.classList.remove('drop-before', 'drop-after'));
-  });
-  li.addEventListener('dragover', (e) => {
-    if (!dragId || dragId === id) return;
-    e.preventDefault();
-    const r = li.getBoundingClientRect();
-    const before = e.clientY < r.top + r.height / 2;
-    li.classList.toggle('drop-before', before);
-    li.classList.toggle('drop-after', !before);
-  });
-  li.addEventListener('dragleave', () => li.classList.remove('drop-before', 'drop-after'));
-  li.addEventListener('drop', (e) => {
-    e.preventDefault();
-    const from = dragId;
-    if (!from || from === id) return;
-    const before = li.classList.contains('drop-before');
-    store.update(
-      (pr) => {
-        const moving = pr.waypoints.find((x) => x.id === from)!;
-        const rest = pr.waypoints.filter((x) => x.id !== from);
-        let idx = rest.findIndex((x) => x.id === id);
-        if (!before) idx++;
-        rest.splice(idx, 0, moving);
-        pr.waypoints = rest;
-        resetSeaCurves(pr);
-      },
-      { structural: true },
-    );
+    hideDropLine();
   });
   return li;
 }

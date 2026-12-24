@@ -193,6 +193,7 @@ function syncMarkers() {
           if (!t) return;
           t.lng = ll.lng;
           t.lat = ll.lat;
+          delete t.cc; // moved: country comes from the nearest city again
           // Sea curves follow their endpoints.
           for (const s of Object.values(pr.segments)) {
             const idx = pr.waypoints.findIndex((x) => x.id === s.fromId);
@@ -271,13 +272,13 @@ async function addNearestCity(lng: number, lat: number) {
   const cc = await reverseCountry(lng, lat);
   const c = (cc && nearestCity(lng, lat, Infinity, cc)) || nearestCity(lng, lat, Infinity);
   if (!c) return appendStop(`${lat.toFixed(4)}, ${lng.toFixed(4)}`, lng, lat);
-  appendStop(c.name, c.lng, c.lat);
+  appendStop(c.name, c.lng, c.lat, c.cc);
 }
 
-function appendStop(name: string, lng: number, lat: number) {
+function appendStop(name: string, lng: number, lat: number, cc?: string) {
   store.update(
     (p) => {
-      const w = makeWaypoint({ name, lng, lat });
+      const w = makeWaypoint({ name, lng, lat, ...(cc ? { cc } : {}) });
       const last = p.waypoints[p.waypoints.length - 1];
       if (last) p.segments[last.id] = makeSegment(last, w, p.waypoints.length > 1 ? p.segments[p.waypoints[p.waypoints.length - 2].id]?.mode : 'air');
       p.waypoints.push(w);
