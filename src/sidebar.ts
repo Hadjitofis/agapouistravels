@@ -1,3 +1,4 @@
+import { colorWheelSwatch } from './colorwheel';
 import { $, debounce, h, toast } from './dom';
 import {
   citiesInCountry,
@@ -615,11 +616,7 @@ function legRow(p: Project, seg: Segment, hooks: SidebarHooks): HTMLElement {
         onclick: () => set((s) => (s.color = c), true),
       }),
     ),
-    h(
-      'label',
-      { class: `swatch swatch-custom${COLOR_PRESETS.includes(seg.color.toLowerCase()) ? '' : ' on'}`, title: 'Pick any colour' },
-      h('input', { type: 'color', value: seg.color, onchange: (e: Event) => set((s) => (s.color = (e.target as HTMLInputElement).value), true) }),
-    ),
+    colorWheelSwatch(seg.color, !COLOR_PRESETS.includes(seg.color.toLowerCase()), (c) => set((s) => (s.color = c), true)),
   );
 
   const sameType = Object.values(p.segments).filter((sg) => sg.mode === seg.mode && p.waypoints.some((w, i) => w.id === sg.fromId && i < p.waypoints.length - 1));
@@ -831,11 +828,7 @@ function routeLinesSection(section: (title: string, sub: string | null, ...body:
           onclick: () => paintAll(c),
         }),
       ),
-      h(
-        'label',
-        { class: `swatch swatch-custom${shared && !COLOR_PRESETS.includes(shared) ? ' on' : ''}`, title: 'Pick any colour' },
-        h('input', { type: 'color', value: shared ?? '#540b0e', onchange: (e: Event) => paintAll((e.target as HTMLInputElement).value) }),
-      ),
+      colorWheelSwatch(shared ?? '#540b0e', !!shared && !COLOR_PRESETS.includes(shared), paintAll, 'Pick any colour for every leg'),
     ),
     usedModes.length
       ? h(
@@ -861,11 +854,7 @@ function routeLinesSection(section: (title: string, sub: string | null, ...body:
                     onclick: () => setModeColor(m, c),
                   }),
                 ),
-                h(
-                  'label',
-                  { class: `swatch swatch-custom${now && !COLOR_PRESETS.includes(now) ? ' on' : ''}`, title: 'Pick any colour' },
-                  h('input', { type: 'color', value: now ?? MODE_INFO[m].color, onchange: (e: Event) => setModeColor(m, (e.target as HTMLInputElement).value) }),
-                ),
+                colorWheelSwatch(now ?? MODE_INFO[m].color, !!now && !COLOR_PRESETS.includes(now), (c) => setModeColor(m, c), `Pick any colour for every ${MODE_INFO[m].label} leg`),
               ),
             );
           }),
