@@ -833,24 +833,26 @@ input[type='range'] {
 .aspect-row {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  border: 1px solid var(--rule-strong);
-  border-radius: 3px;
-  overflow: hidden;
+  gap: 8px;
 }
 
 .aspect-opt {
-  border: 0;
-  border-right: 1px solid var(--rule);
+  border: 1px solid var(--rule-strong);
+  border-radius: 3px;
   background: #fff;
-  padding: 10px 4px 8px;
+  padding: 12px 4px 9px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 3px;
 }
 
-.aspect-opt:last-child {
-  border-right: 0;
+.aspect-opt:hover {
+  border-color: var(--ink-2);
+}
+
+.aspect-opt.on {
+  border-color: var(--green);
 }
 
 .aspect-opt b {
@@ -1124,27 +1126,46 @@ details.advanced[open] summary .ic {
 
 .aspect-switch {
   display: inline-flex;
-  border: 1px solid var(--rule-strong);
-  border-radius: 3px;
-  background: var(--paper);
-  overflow: hidden;
+  gap: 5px;
 }
 
 .aspect-switch button {
-  width: 40px;
+  width: 38px;
   height: 32px;
-  border: 0;
-  border-right: 1px solid var(--rule);
-  background: none;
+  border: 1px solid var(--rule-strong);
+  border-radius: 3px;
+  background: var(--paper);
   display: grid;
   place-items: center;
 }
 
-.aspect-switch button:last-child {
-  border-right: 0;
+/* smaller shapes so they sit well inside their boxes */
+.aspect-switch .s169 {
+  width: 20px;
+  height: 12px;
+}
+
+.aspect-switch .s916 {
+  width: 11px;
+  height: 18px;
+}
+
+.aspect-switch .s11 {
+  width: 15px;
+  height: 15px;
+}
+
+.aspect-switch .s45 {
+  width: 14px;
+  height: 17px;
+}
+
+.aspect-switch button:hover {
+  border-color: var(--ink-2);
 }
 
 .aspect-switch button.on {
+  border-color: var(--green);
   background: var(--green);
   color: var(--vanilla);
 }

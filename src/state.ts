@@ -70,7 +70,7 @@ export const DEFAULT_SETTINGS: VideoSettings = {
   outro: 2.5,
   showLabels: true,
   showFuturePath: false,
-  routeAtEnd: true,
+  routeAtEnd: false,
   showStats: true,
   labelTheme: 'light',
   bitrateMbps: 12,
@@ -87,7 +87,7 @@ export function makeWaypoint(p: Partial<Waypoint> & { lng: number; lat: number; 
 }
 
 /** Default route line thickness, in video pixels at 1080p. */
-export const DEFAULT_WIDTH = 1.5;
+export const DEFAULT_WIDTH = 1.75;
 
 export function makeSegment(from: Waypoint, to: Waypoint | undefined, mode: TransportMode = 'air'): Segment {
   const info = MODE_INFO[mode];
@@ -115,7 +115,7 @@ function demoProject(): Project {
   segs[w[0].id] = makeSegment(w[0], w[1], 'car');
   segs[w[1].id] = makeSegment(w[1], w[2], 'train');
   segs[w[2].id] = makeSegment(w[2], w[3], 'air');
-  return { version: 4, waypoints: w, segments: segs, settings: { ...DEFAULT_SETTINGS, title: 'Europe → America' } };
+  return { version: 5, waypoints: w, segments: segs, settings: { ...DEFAULT_SETTINGS, title: 'Europe → America' } };
 }
 
 /** Make any partial / older project well-formed. */
@@ -144,8 +144,9 @@ export function normalize(p: Partial<Project>): Project {
         if (LEGACY_DEFAULT_COLORS.has(sg.color.toLowerCase())) sg.color = MODE_INFO[sg.mode].color;
         sg.dashed = false;
       }
-      // v4: much thinner lines; the old 4px default becomes the new default.
-      if ((p.version ?? 1) < 4 && segments[w.id].width === 4) segments[w.id].width = DEFAULT_WIDTH;
+      // v4/v5: thinner lines; earlier defaults (4px, then 1.5px) become the current one.
+      const oldDefaults = (p.version ?? 1) < 4 ? [4] : (p.version ?? 1) < 5 ? [1.5] : [];
+      if (oldDefaults.includes(segments[w.id].width)) segments[w.id].width = DEFAULT_WIDTH;
       if (!MODE_INFO[segments[w.id].mode]) segments[w.id].mode = 'air';
     } else segments[w.id] = makeSegment(w, next);
   });
@@ -153,7 +154,9 @@ export function normalize(p: Partial<Project>): Project {
   // The old "pace" setting becomes the overall speed.
   if (p.settings && (p.settings as { speed?: number }).speed === undefined && pace) settings.speed = pace;
   settings.speed = Math.max(SPEED_MIN, Math.min(SPEED_MAX, +settings.speed || 1));
-  return { version: 4, waypoints, segments, settings };
+  // v5: lines are drawn while travelling again by default.
+  if ((p.version ?? 1) < 5) settings.routeAtEnd = false;
+  return { version: 5, waypoints, segments, settings };
 }
 
 type Listener = (p: Project, opts: { structural: boolean }) => void;
@@ -176,7 +179,7 @@ class Store {
     } catch {
       loaded = null;
     }
-    this.project = loaded ?? { version: 4, waypoints: [], segments: {}, settings: { ...DEFAULT_SETTINGS } };
+    this.project = loaded ?? { version: 5, waypoints: [], segments: {}, settings: { ...DEFAULT_SETTINGS } };
   }
 
   subscribe(fn: Listener): () => void {

@@ -60,7 +60,7 @@ export interface VideoSettings {
 }
 
 export interface Project {
-  version: 4;
+  version: 5;
   waypoints: Waypoint[];
   segments: Record<string, Segment>;
   settings: VideoSettings;

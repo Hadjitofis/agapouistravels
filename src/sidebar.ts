@@ -13,7 +13,7 @@ import {
 } from './geocode';
 import { defaultVia, formatDistance } from './geo';
 import { icon } from './icons';
-import { COLOR_PRESETS, MAP_STYLES, MODE_INFO, makeSegment, makeWaypoint, store } from './state';
+import { COLOR_PRESETS, DEFAULT_WIDTH, MAP_STYLES, MODE_INFO, makeSegment, makeWaypoint, store } from './state';
 import type { GeoResult, Project, Segment, TransportMode, VideoSettings } from './types';
 
 export type RouteStatus = 'loading' | 'ok' | 'fallback' | undefined;
@@ -594,7 +594,7 @@ function legRow(p: Project, seg: Segment, hooks: SidebarHooks): HTMLElement {
                 type: 'range',
                 min: 0.5,
                 max: 8,
-                step: 0.5,
+                step: 0.25,
                 value: seg.width,
                 title: 'Thickness',
                 oninput: (e: Event) => {
@@ -669,6 +669,85 @@ export function updateStatuses(hooks: SidebarHooks) {
 }
 
 // ================================================================ look & feel
+
+/** Colour and thickness for every leg at once. */
+function routeLinesSection(section: (title: string, sub: string | null, ...body: (Node | null)[]) => HTMLElement) {
+  const legs = () => {
+    const p = store.project;
+    return p.waypoints.slice(0, -1).map((w) => p.segments[w.id]).filter((sg) => sg && sg.mode !== 'jump');
+  };
+  const current = legs();
+  const colors = new Set(current.map((sg) => sg.color.toLowerCase()));
+  const shared = colors.size === 1 ? [...colors][0] : null;
+  const width = current[0]?.width ?? DEFAULT_WIDTH;
+  const setAll = (fn: (sg: Segment) => void, structural = true) =>
+    store.update(
+      (p) => {
+        for (const w of p.waypoints.slice(0, -1)) {
+          const sg = p.segments[w.id];
+          if (sg && sg.mode !== 'jump') fn(sg);
+        }
+      },
+      { structural },
+    );
+  const widthVal = h('span', { class: 'val' }, `${width}px`);
+  return section(
+    'Route lines',
+    current.length ? 'Changes every leg. To colour one leg on its own, open it in Your trip.' : 'Add a few stops first, then pick a colour for the whole route.',
+    h(
+      'div',
+      { class: 'ed-label' },
+      'Colour',
+    ),
+    h(
+      'div',
+      { class: 'swatches' },
+      ...COLOR_PRESETS.map((c) =>
+        h('button', {
+          class: `swatch${shared === c ? ' on' : ''}`,
+          style: `background:${c}`,
+          title: c,
+          'aria-label': `Colour every leg ${c}`,
+          onclick: () => setAll((sg) => (sg.color = c)),
+        }),
+      ),
+      h(
+        'label',
+        { class: `swatch swatch-custom${shared && !COLOR_PRESETS.includes(shared) ? ' on' : ''}`, title: 'Pick any colour' },
+        h('input', { type: 'color', value: shared ?? '#540b0e', onchange: (e: Event) => setAll((sg) => (sg.color = (e.target as HTMLInputElement).value)) }),
+      ),
+    ),
+    h(
+      'div',
+      { class: 'row', style: 'margin:10px 0 14px' },
+      h(
+        'button',
+        { class: 'small-btn', type: 'button', onclick: () => setAll((sg) => (sg.color = MODE_INFO[sg.mode].color)) },
+        icon('Palette', 14),
+        ' A colour for each way of travel',
+      ),
+    ),
+    h('div', { class: 'ed-label' }, 'Thickness'),
+    h(
+      'div',
+      { class: 'range-line' },
+      h('input', {
+        type: 'range',
+        min: 0.5,
+        max: 6,
+        step: 0.25,
+        value: width,
+        'aria-label': 'Line thickness for every leg',
+        oninput: (e: Event) => {
+          const v = +(e.target as HTMLInputElement).value;
+          widthVal.textContent = `${v}px`;
+          setAll((sg) => (sg.width = v), false);
+        },
+      }),
+      widthVal,
+    ),
+  );
+}
 
 export function renderVideoSettings(s: VideoSettings) {
   const panel = $('#panel-video');
@@ -797,6 +876,7 @@ export function renderVideoSettings(s: VideoSettings) {
         ),
       ),
     ),
+    routeLinesSection(section),
     section(
       'On the map',
       null,
