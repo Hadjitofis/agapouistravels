@@ -1,5 +1,5 @@
 import { gpx, kml, tcx } from '@tmcw/togeojson';
-import { nearestCity, flagEmoji } from './geocode';
+import { nearestCity } from './geocode';
 import { haversine } from './geo';
 import { makeSegment, makeWaypoint } from './state';
 import type { LngLat, Project, TransportMode } from './types';
@@ -66,7 +66,7 @@ function guessMode(f: GeoJSON.Feature, pts: LngLat[]): TransportMode {
 
 function nameFor(p: LngLat, fallback: string) {
   const c = nearestCity(p[0], p[1]);
-  return c ? { name: c.name, cc: c.cc } : { name: fallback, cc: '' };
+  return { name: c ? c.name : fallback };
 }
 
 /** Append the file's contents to the project: points become stops, tracks become custom-path segments. */
@@ -75,10 +75,10 @@ export function importIntoProject(project: Project, text: string, filename: stri
   const summary: ImportSummary = { points: 0, tracks: 0 };
   const wps = project.waypoints;
 
-  const addStop = (p: LngLat, name: string, cc: string) => {
+  const addStop = (p: LngLat, name: string) => {
     const last = wps[wps.length - 1];
     if (last && haversine([last.lng, last.lat], p) < 300) return last;
-    const w = makeWaypoint({ name, lng: p[0], lat: p[1], emoji: flagEmoji(cc) }, cc);
+    const w = makeWaypoint({ name, lng: p[0], lat: p[1] });
     if (last) project.segments[last.id] = makeSegment(last, w, 'car');
     wps.push(w);
     return w;
@@ -95,8 +95,8 @@ export function importIntoProject(project: Project, text: string, filename: stri
       const b = clean[clean.length - 1];
       const na = nameFor(a, title || 'Start');
       const nb = nameFor(b, title ? `${title} (end)` : 'End');
-      const from = addStop(a, na.name, na.cc);
-      const to = makeWaypoint({ name: nb.name, lng: b[0], lat: b[1] }, nb.cc);
+      const from = addStop(a, na.name);
+      const to = makeWaypoint({ name: nb.name, lng: b[0], lat: b[1] });
       const mode = guessMode(f, clean);
       // Thin very dense tracks.
       const step = Math.max(1, Math.floor(clean.length / 2000));
@@ -105,15 +105,13 @@ export function importIntoProject(project: Project, text: string, filename: stri
         ...makeSegment(from, to, mode),
         pathSource: 'custom',
         track,
-        duration: Math.min(12, Math.max(3, track.length / 300)),
       };
       wps.push(to);
       summary.tracks++;
     }
 
     for (const p of pointsOf(f.geometry)) {
-      const n = title ? { name: title, cc: nearestCity(p[0], p[1])?.cc ?? '' } : nameFor(p, 'Stop');
-      addStop(p, n.name, n.cc);
+      addStop(p, title || nameFor(p, 'Stop').name);
       summary.points++;
     }
   }

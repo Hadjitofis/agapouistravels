@@ -1,26 +1,45 @@
-import { flagEmoji } from './geocode';
 import { defaultVia } from './geo';
+import type { IconName } from './icons';
 import type { Project, Segment, TransportMode, VideoSettings, Waypoint } from './types';
 
-export const MODE_INFO: Record<TransportMode, { label: string; icon: string; color: string; dashed: boolean; speedKmh: number }> = {
-  air: { label: 'Air', icon: '✈️', color: '#e8505b', dashed: true, speedKmh: 0 },
-  car: { label: 'Car / Road', icon: '🚗', color: '#2f80ed', dashed: false, speedKmh: 0 },
-  train: { label: 'Train', icon: '🚆', color: '#9b51e0', dashed: false, speedKmh: 0 },
-  sea: { label: 'Sea / Boat', icon: '⛴️', color: '#00a3c4', dashed: true, speedKmh: 0 },
-  walk: { label: 'Walk / Bike', icon: '🚶', color: '#27ae60', dashed: true, speedKmh: 0 },
-  jump: { label: 'Jump / Invisible', icon: '', color: '#999999', dashed: false, speedKmh: 0 },
+export const MODE_INFO: Record<TransportMode, { label: string; verb: string; icon: IconName; color: string; dashed: boolean }> = {
+  air: { label: 'Flight', verb: 'Fly', icon: 'Plane', color: '#ef4b5c', dashed: true },
+  car: { label: 'Drive', verb: 'Drive', icon: 'Car', color: '#2f7cf6', dashed: false },
+  train: { label: 'Train', verb: 'Train', icon: 'TrainFront', color: '#8b5cf6', dashed: false },
+  sea: { label: 'Boat', verb: 'Sail', icon: 'Ship', color: '#0ea5b7', dashed: true },
+  walk: { label: 'Walk / Bike', verb: 'Walk', icon: 'Bike', color: '#22a35a', dashed: true },
+  jump: { label: 'Skip ahead', verb: 'Skip', icon: 'Sparkles', color: '#9ca3af', dashed: false },
 };
 
-export const MAP_STYLES: { id: string; label: string; url: string; dark?: boolean }[] = [
-  { id: 'ofm-liberty', label: 'OpenFreeMap · Liberty', url: 'https://tiles.openfreemap.org/styles/liberty' },
-  { id: 'ofm-bright', label: 'OpenFreeMap · Bright', url: 'https://tiles.openfreemap.org/styles/bright' },
-  { id: 'ofm-positron', label: 'OpenFreeMap · Positron', url: 'https://tiles.openfreemap.org/styles/positron' },
-  { id: 'ofm-dark', label: 'OpenFreeMap · Dark', url: 'https://tiles.openfreemap.org/styles/dark', dark: true },
-  { id: 'ofm-fiord', label: 'OpenFreeMap · Fiord', url: 'https://tiles.openfreemap.org/styles/fiord', dark: true },
-  { id: 'carto-voyager', label: 'CARTO · Voyager', url: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json' },
-  { id: 'carto-positron', label: 'CARTO · Positron', url: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json' },
-  { id: 'carto-dark', label: 'CARTO · Dark Matter', url: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json', dark: true },
-  { id: 'carto-raster', label: 'CARTO · Voyager (raster)', url: 'raster:voyager' },
+/** Route colour presets offered in the editor. */
+export const COLOR_PRESETS = ['#ef4b5c', '#f59e0b', '#22a35a', '#0ea5b7', '#2f7cf6', '#8b5cf6', '#ec4899', '#111827'];
+
+export const PACES: { value: number; label: string }[] = [
+  { value: 0.7, label: 'Relaxed' },
+  { value: 1, label: 'Normal' },
+  { value: 1.4, label: 'Fast' },
+];
+
+/**
+ * Travel time from distance. Strongly compressed (logarithmic) so that long hops
+ * don't drag: 100 km ≈ 1.4 s, 400 km ≈ 1.6 s, 2,000 km ≈ 2.0 s, 10,000 km ≈ 2.5 s.
+ */
+export function autoTravelSeconds(meters: number, pace = 1): number {
+  const km = Math.max(0, meters / 1000);
+  const s = 1.2 + 0.7 * Math.log10(1 + km / 150);
+  return Math.max(0.8, Math.min(4, s / Math.max(0.2, pace)));
+}
+
+export const MAP_STYLES: { id: string; label: string; url: string; swatch: [land: string, water: string, road: string] }[] = [
+  { id: 'ofm-liberty', label: 'Classic', url: 'https://tiles.openfreemap.org/styles/liberty', swatch: ['#f3efe6', '#9cc3ec', '#e9ac77'] },
+  { id: 'carto-voyager', label: 'Voyager', url: 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json', swatch: ['#f5f3ef', '#aad3df', '#f6cf80'] },
+  { id: 'ofm-bright', label: 'Bright', url: 'https://tiles.openfreemap.org/styles/bright', swatch: ['#f8f4f0', '#8fd0ec', '#ffcc88'] },
+  { id: 'ofm-positron', label: 'Soft light', url: 'https://tiles.openfreemap.org/styles/positron', swatch: ['#f2f3f0', '#c4cdd2', '#ffffff'] },
+  { id: 'carto-positron', label: 'Paper', url: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json', swatch: ['#fafaf8', '#d4dadc', '#e4e4e4'] },
+  { id: 'ofm-fiord', label: 'Blue night', url: 'https://tiles.openfreemap.org/styles/fiord', swatch: ['#45516e', '#2f3a52', '#6a7896'] },
+  { id: 'ofm-dark', label: 'Dark', url: 'https://tiles.openfreemap.org/styles/dark', swatch: ['#2a2b2f', '#141518', '#4a4d55'] },
+  { id: 'carto-dark', label: 'Midnight', url: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json', swatch: ['#262626', '#0d0d0d', '#3d3d3d'] },
+  { id: 'carto-raster', label: 'Simple', url: 'raster:voyager', swatch: ['#f4f1ea', '#b4d6e3', '#f3d39a'] },
 ];
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
@@ -36,21 +55,21 @@ export const DEFAULT_SETTINGS: VideoSettings = {
   camera: 'follow',
   pitch: 0,
   stopZoom: 6,
-  intro: 2.5,
-  outro: 3,
+  intro: 2,
+  outro: 2.5,
   showLabels: true,
   showFuturePath: false,
   showStats: true,
   labelTheme: 'light',
   bitrateMbps: 12,
+  pace: 1,
 };
 
-export function makeWaypoint(p: Partial<Waypoint> & { lng: number; lat: number; name: string }, cc = ''): Waypoint {
+export function makeWaypoint(p: Partial<Waypoint> & { lng: number; lat: number; name: string }): Waypoint {
   return {
     id: uid(),
     label: p.name,
-    emoji: flagEmoji(cc),
-    dwell: 1.5,
+    dwell: 1,
     ...p,
   };
 }
@@ -63,8 +82,8 @@ export function makeSegment(from: Waypoint, to: Waypoint | undefined, mode: Tran
     color: info.color,
     width: 4,
     dashed: info.dashed,
-    duration: 4,
-    icon: '',
+    duration: 2,
+    autoDuration: true,
     pathSource: 'auto',
     via: mode === 'sea' && to ? [defaultVia([from.lng, from.lat], [to.lng, to.lat])] : [],
   };
@@ -72,26 +91,37 @@ export function makeSegment(from: Waypoint, to: Waypoint | undefined, mode: Tran
 
 function demoProject(): Project {
   const w = [
-    makeWaypoint({ name: 'Lisbon', lng: -9.1333, lat: 38.7167 }, 'PT'),
-    makeWaypoint({ name: 'Madrid', lng: -3.7026, lat: 40.4165 }, 'ES'),
-    makeWaypoint({ name: 'Paris', lng: 2.3488, lat: 48.8534 }, 'FR'),
-    makeWaypoint({ name: 'New York', lng: -74.006, lat: 40.7143 }, 'US'),
+    makeWaypoint({ name: 'Lisbon', lng: -9.1333, lat: 38.7167 }),
+    makeWaypoint({ name: 'Madrid', lng: -3.7026, lat: 40.4165 }),
+    makeWaypoint({ name: 'Paris', lng: 2.3488, lat: 48.8534 }),
+    makeWaypoint({ name: 'New York', lng: -74.006, lat: 40.7143 }),
   ];
   const segs: Record<string, Segment> = {};
-  segs[w[0].id] = { ...makeSegment(w[0], w[1], 'car'), duration: 4 };
-  segs[w[1].id] = { ...makeSegment(w[1], w[2], 'train'), duration: 4 };
-  segs[w[2].id] = { ...makeSegment(w[2], w[3], 'air'), duration: 5 };
+  segs[w[0].id] = makeSegment(w[0], w[1], 'car');
+  segs[w[1].id] = makeSegment(w[1], w[2], 'train');
+  segs[w[2].id] = makeSegment(w[2], w[3], 'air');
   return { version: 1, waypoints: w, segments: segs, settings: { ...DEFAULT_SETTINGS, title: 'Europe → America' } };
 }
 
 /** Make any partial / older project well-formed. */
 export function normalize(p: Partial<Project>): Project {
-  const waypoints = (p.waypoints ?? []).filter((w) => Number.isFinite(w?.lng) && Number.isFinite(w?.lat));
+  const waypoints = (p.waypoints ?? [])
+    .filter((w) => Number.isFinite(w?.lng) && Number.isFinite(w?.lat))
+    .map(({ id, name, label, lng, lat, dwell }) => ({ id, name, label: label ?? name, lng, lat, dwell: dwell ?? 1 }));
   const segments: Record<string, Segment> = {};
   waypoints.forEach((w, i) => {
     const next = waypoints[i + 1];
-    const existing = p.segments?.[w.id];
-    segments[w.id] = existing ? { ...makeSegment(w, next, existing.mode), ...existing, fromId: w.id } : makeSegment(w, next);
+    const existing = p.segments?.[w.id] as (Segment & { icon?: string }) | undefined;
+    if (existing) {
+      const { icon: _legacyIcon, ...rest } = existing;
+      segments[w.id] = {
+        ...makeSegment(w, next, existing.mode),
+        ...rest,
+        // Projects saved before automatic timing existed switch to it.
+        autoDuration: existing.autoDuration ?? true,
+        fromId: w.id,
+      };
+    } else segments[w.id] = makeSegment(w, next);
   });
   return { version: 1, waypoints, segments, settings: { ...DEFAULT_SETTINGS, ...(p.settings ?? {}) } };
 }

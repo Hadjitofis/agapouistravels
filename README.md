@@ -4,8 +4,8 @@ Turn a list of stops into an animated travel-route map video, entirely in the br
 
 ## Features
 
-- **Route editor:** search for stops (≈1,000 bundled cities work offline and instantly, with Nominatim as an online fallback), type `lat, lng`, or click the map. Drag to reorder. Each stop has a label, a flag or emoji, and a pause duration.
-- **Per-segment transport:** Air (great-circle arc), Car (OSRM road route), Train, Sea/Boat (a smooth curve with draggable ◆ bend points), Walk/Bike (FOSSGIS foot routing), and Jump (camera only, no line). Each segment has its own colour, width, dash style, duration and icon.
+- **Route editor:** search for stops by city, airport code (e.g. `LHR`) or country. About 3,500 bundled cities work offline and instantly: the largest cities, every capital, and every city with a scheduled-service airport. Typing a country lists all of its cities. Nominatim is the online fallback, and you can also type `lat, lng` or tap the map. Drag to reorder. Each stop has a name and a stay duration.
+- **Per-segment transport:** Air (great-circle arc), Car (OSRM road route), Train, Sea/Boat (a smooth curve with draggable ◆ bend points), Walk/Bike (FOSSGIS foot routing), and Jump (camera only, no line). Each segment has its own colour, width and dash style. Travel time is set automatically from distance on a compressed (logarithmic) scale, so 100 km and 400 km take about the same time. You can also set it by hand, and a global pace setting (Relaxed / Normal / Fast) speeds everything up or slows it down.
 - **GPS import:** `.gpx`, `.kml`, `.tcx` and `.geojson`, parsed client-side. Tracks become segments with a custom path. Waypoints become stops. You can also drag files onto the window.
 - **Video settings:** 16:9, 9:16, 1:1 and 4:5 at 720p/1080p/1440p and 24/30/60 fps. Nine free map styles, an optional globe projection, and three camera modes (follow, cinematic, overview). There's a title card, animated labels and a distance counter.
 - **Export:**
@@ -44,7 +44,8 @@ These are community services. Follow their usage policies, and for heavy traffic
 
 ## Data & licences
 
-- `src/data/cities.json` is built from [GeoNames](https://www.geonames.org) `cities15000` (CC BY 4.0). Rebuild it with `npm run cities -- /path/to/cities15000.txt 1000`.
+- `src/data/cities.json` is built from [GeoNames](https://www.geonames.org) `cities15000` (CC BY 4.0) and [OurAirports](https://ourairports.com/data/) `airports.csv` (public domain). Rebuild it with `npm run cities -- /path/to/cities15000.txt /path/to/airports.csv 1000`.
+- The UI font is [Plus Jakarta Sans](https://fonts.google.com/specimen/Plus+Jakarta+Sans) (OFL), self-hosted via `@fontsource-variable`. The icons are [Lucide](https://lucide.dev) (ISC).
 - `@ffmpeg/core` is GPL-2.0-or-later and is only downloaded when MP4 conversion is used. MapLibre GL JS is BSD-3-Clause. `@tmcw/togeojson` is BSD-2-Clause. `mediabunny` is MPL-2.0.
 
 ## Project layout
@@ -52,7 +53,8 @@ These are community services. Follow their usage policies, and for heavy traffic
 ```
 src/
   main.ts        app wiring: stage, playback, editor markers, export dialog, share links
-  sidebar.ts     search box, stop list (drag & drop), segment and video settings
+  sidebar.ts     search box, stop list (drag & drop), leg editor and look & feel panel
+  icons.ts       Lucide icons for the UI, plus the shaded 3D plane and vehicle badges drawn into the video
   timeline.ts    turns a project into a timed animation; camera and frame state at time t
   renderer.ts    MapLibre map, route layers, 2D overlay (labels, icons, title), compositing
   exporter.ts    MediaRecorder / WebCodecs / ffmpeg.wasm export
@@ -67,4 +69,4 @@ src/
 
 - Keep the tab visible while exporting. Browsers throttle background tabs.
 - Frame-perfect export is slower than real time but never shows half-loaded tiles. Use it for final renders.
-- Sea routes don't know where coastlines are. Drag the ◆ handles (and add more bends in **More ▾**) to steer around land.
+- Sea routes don't know where coastlines are. Drag the white diamond handles (add more with **Add a bend** in the leg editor) to steer around land.

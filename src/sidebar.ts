@@ -1,56 +1,89 @@
 import { $, debounce, h } from './dom';
-import { coordResult, flagEmoji, searchNominatim, searchOffline } from './geocode';
-import { defaultVia, formatDistance, parseCoords } from './geo';
-import { MAP_STYLES, MODE_INFO, makeSegment, makeWaypoint, store } from './state';
+import {
+  citiesInCountry,
+  coordResult,
+  isExactCountry,
+  searchCountries,
+  searchNominatim,
+  searchOffline,
+  type CountryHit,
+} from './geocode';
+import { defaultVia, formatDistance } from './geo';
+import { icon } from './icons';
+import { COLOR_PRESETS, MAP_STYLES, MODE_INFO, PACES, makeSegment, makeWaypoint, store } from './state';
 import type { GeoResult, Project, Segment, TransportMode, VideoSettings } from './types';
 
 export type RouteStatus = 'loading' | 'ok' | 'fallback' | undefined;
 
 export interface SidebarHooks {
   routeStatus: (fromId: string) => RouteStatus;
-  segmentDistance: (fromId: string) => number | undefined;
+  segmentInfo: (fromId: string) => { distance: number; duration: number } | undefined;
   focusStop: (id: string) => void;
 }
 
 const MODES = Object.keys(MODE_INFO) as TransportMode[];
-const openSegments = new Set<string>();
+let openLeg: string | null = null;
 
-// ---------------- search ----------------
+// ================================================================ search
+
+type Item =
+  | { kind: 'city'; r: GeoResult }
+  | { kind: 'country'; c: CountryHit }
+  | { kind: 'heading'; text: string }
+  | { kind: 'status'; text: string };
+
 export function initSearch() {
   const input = $<HTMLInputElement>('#search');
   const list = $<HTMLUListElement>('#search-results');
-  let results: GeoResult[] = [];
+  let items: Item[] = [];
   let active = 0;
   let ctl: AbortController | null = null;
-  let status = '';
+  let expanded: string | null = null; // country code whose cities are listed
+
+  const selectable = () => items.map((it, i) => (it.kind === 'city' || it.kind === 'country' ? i : -1)).filter((i) => i >= 0);
 
   const render = () => {
     list.replaceChildren(
-      ...results.map((r, i) =>
-        h(
+      ...items.map((it, i) => {
+        if (it.kind === 'heading') return h('li', { class: 'r-heading' }, it.text);
+        if (it.kind === 'status') return h('li', { class: 'r-status' }, it.text);
+        const isCountry = it.kind === 'country';
+        const li = h(
           'li',
           {
-            class: i === active ? 'active' : '',
+            class: `${i === active ? 'active' : ''} ${isCountry ? 'r-country' : ''}`,
             onmousedown: (e: Event) => {
               e.preventDefault();
-              choose(r);
+              activate(it);
             },
           },
-          h('span', {}, r.cc ? flagEmoji(r.cc) : r.source === 'coords' ? '📍' : '🌐'),
-          h('span', { class: 'r-name' }, r.name),
-          h('span', { class: 'r-detail' }, r.detail),
-          h('span', { class: 'r-src' }, r.source === 'nominatim' ? 'OSM' : r.source === 'coords' ? '' : ''),
-        ),
-      ),
-      ...(status ? [h('li', { class: 'r-status' }, status)] : []),
+          h('span', { class: 'r-icon' }, icon(isCountry ? 'Globe' : it.r.source === 'coords' ? 'MapPin' : it.r.detail.includes('·') ? 'Plane' : 'MapPin', 16)),
+          h(
+            'span',
+            { class: 'r-text' },
+            h('span', { class: 'r-name' }, isCountry ? it.c.name : it.r.name),
+            h('span', { class: 'r-detail' }, isCountry ? `See all ${it.c.count} cities` : it.r.detail),
+          ),
+        );
+        return li;
+      }),
     );
-    list.hidden = !results.length && !status;
+    list.hidden = !items.length;
+    list.querySelector('li.active')?.scrollIntoView({ block: 'nearest' });
+  };
+
+  const activate = (it: Item) => {
+    if (it.kind === 'country') {
+      expanded = it.c.cc;
+      build(input.value.trim());
+      input.focus();
+    } else if (it.kind === 'city') choose(it.r);
   };
 
   const choose = (r: GeoResult) => {
     store.update(
       (p) => {
-        const w = makeWaypoint({ name: r.name, lng: r.lng, lat: r.lat }, r.cc);
+        const w = makeWaypoint({ name: r.name, lng: r.lng, lat: r.lat });
         const last = p.waypoints[p.waypoints.length - 1];
         if (last) {
           const prevMode = p.waypoints.length > 1 ? p.segments[p.waypoints[p.waypoints.length - 2].id]?.mode : undefined;
@@ -61,68 +94,97 @@ export function initSearch() {
       { structural: true },
     );
     input.value = '';
-    results = [];
-    status = '';
+    items = [];
+    expanded = null;
+    render();
+  };
+
+  /** Build the dropdown for a query (offline results only; online results are appended later). */
+  const build = (q: string) => {
+    items = [];
+    active = 0;
+    if (!q) return render();
+    const c = coordResult(q);
+    if (c) {
+      items = [{ kind: 'city', r: c }];
+      return render();
+    }
+    const countries = searchCountries(q);
+    const exact = countries.find((k) => isExactCountry(q, k.cc));
+    const listCountry = expanded && countries.some((k) => k.cc === expanded) ? expanded : exact?.cc;
+    if (listCountry) {
+      const k = countries.find((x) => x.cc === listCountry)!;
+      items.push({ kind: 'heading', text: `Cities in ${k.name} (${k.count})` });
+      items.push(...citiesInCountry(listCountry).map((r) => ({ kind: 'city' as const, r })));
+    } else {
+      const cities = searchOffline(q, 7);
+      items.push(...cities.map((r) => ({ kind: 'city' as const, r })));
+      if (countries.length) {
+        items.push({ kind: 'heading', text: 'Countries' });
+        items.push(...countries.map((k) => ({ kind: 'country' as const, c: k })));
+      }
+      if (q.length >= 3 && cities.length < 3) remote(q);
+    }
+    const first = selectable()[0];
+    active = first ?? 0;
     render();
   };
 
   const remote = debounce(async (q: string) => {
     ctl?.abort();
     ctl = new AbortController();
-    status = 'Searching OpenStreetMap…';
+    const status: Item = { kind: 'status', text: 'Searching more places…' };
+    items.push(status);
     render();
     try {
       const online = await searchNominatim(q, ctl.signal);
       if (input.value.trim() !== q) return;
-      const seen = new Set(results.map((r) => `${r.name}|${r.lat.toFixed(1)}|${r.lng.toFixed(1)}`));
-      for (const r of online) {
-        const k = `${r.name}|${r.lat.toFixed(1)}|${r.lng.toFixed(1)}`;
-        if (!seen.has(k)) results.push(r);
-        seen.add(k);
+      items = items.filter((it) => it !== status);
+      const seen = new Set(items.flatMap((it) => (it.kind === 'city' ? [`${it.r.name}|${it.r.lat.toFixed(1)}|${it.r.lng.toFixed(1)}`] : [])));
+      const extra = online.filter((r) => !seen.has(`${r.name}|${r.lat.toFixed(1)}|${r.lng.toFixed(1)}`));
+      if (extra.length) {
+        // Online results go right after the offline city matches, before the country list.
+        const at = items.findIndex((it) => it.kind === 'heading');
+        items.splice(at < 0 ? items.length : at, 0, ...extra.map((r) => ({ kind: 'city' as const, r })));
       }
-      status = results.length ? '' : 'No results';
+      if (!items.length) items.push({ kind: 'status', text: 'No places found. Try another spelling, or type “lat, lng”.' });
     } catch (e) {
       if ((e as Error).name === 'AbortError') return;
-      status = results.length ? '' : 'Online search unavailable — try “lat, lng”.';
+      items = items.filter((it) => it !== status);
+      if (!items.length) items.push({ kind: 'status', text: 'Online search is unavailable right now. Try a bigger city, or type “lat, lng”.' });
     }
+    if (!selectable().includes(active)) active = selectable()[0] ?? 0;
     render();
-  }, 500);
+  }, 450);
 
   input.addEventListener('input', () => {
-    const q = input.value.trim();
-    active = 0;
-    status = '';
     ctl?.abort();
-    if (!q) {
-      results = [];
-      render();
-      return;
-    }
-    const c = coordResult(q);
-    results = c ? [c] : searchOffline(q, 6);
-    render();
-    if (!c && q.length >= 3) remote(q);
+    expanded = null;
+    build(input.value.trim());
   });
 
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowDown') active = Math.min(results.length - 1, active + 1);
-    else if (e.key === 'ArrowUp') active = Math.max(0, active - 1);
-    else if (e.key === 'Enter' && results[active]) {
+    const sel = selectable();
+    const pos = sel.indexOf(active);
+    if (e.key === 'ArrowDown') active = sel[Math.min(sel.length - 1, pos + 1)] ?? active;
+    else if (e.key === 'ArrowUp') active = sel[Math.max(0, pos - 1)] ?? active;
+    else if (e.key === 'Enter' && items[active]) {
       e.preventDefault();
-      choose(results[active]);
+      activate(items[active]);
       return;
     } else if (e.key === 'Escape') {
-      results = [];
-      status = '';
+      items = [];
+      expanded = null;
     } else return;
     e.preventDefault();
     render();
   });
   input.addEventListener('blur', () => setTimeout(() => (list.hidden = true), 150));
-  input.addEventListener('focus', () => render());
+  input.addEventListener('focus', () => items.length && render());
 }
 
-// ---------------- stops list ----------------
+// ================================================================ journey list
+
 let dragId: string | null = null;
 
 export function renderStops(p: Project, hooks: SidebarHooks) {
@@ -131,11 +193,13 @@ export function renderStops(p: Project, hooks: SidebarHooks) {
   ol.replaceChildren(
     ...p.waypoints.flatMap((w, i) => {
       const items: HTMLElement[] = [stopCard(p, w.id, i, hooks)];
-      if (i < p.waypoints.length - 1) items.push(segmentRow(p, p.segments[w.id], hooks));
+      if (i < p.waypoints.length - 1) items.push(legRow(p, p.segments[w.id], hooks));
       return items;
     }),
   );
 }
+
+const fmtSec = (s: number) => `${s.toFixed(1)} s`;
 
 function stopCard(p: Project, id: string, index: number, hooks: SidebarHooks): HTMLElement {
   const w = p.waypoints[index];
@@ -145,43 +209,52 @@ function stopCard(p: Project, id: string, index: number, hooks: SidebarHooks): H
       if (t) fn(t);
     });
 
-  const coordInput = h('input', {
-    value: `${w.lat.toFixed(5)}, ${w.lng.toFixed(5)}`,
-    title: 'Latitude, longitude',
-    onchange: (e: Event) => {
-      const el = e.target as HTMLInputElement;
-      const c = parseCoords(el.value);
-      el.classList.toggle('invalid', !c);
-      if (c) set((t) => ((t.lng = c[0]), (t.lat = c[1])));
-    },
-  });
+  const stayVal = h('span', { class: 'val' }, fmtSec(w.dwell));
+  const sub = w.label && w.label !== w.name ? w.name : `${w.lat.toFixed(3)}, ${w.lng.toFixed(3)}`;
 
   const li = h(
     'li',
     { class: 'stop', draggable: 'true', dataset: { id } },
+    h('span', { class: 'handle', title: 'Drag to reorder' }, icon('GripVertical', 16)),
+    h('span', { class: 'pin', onclick: () => hooks.focusStop(id), title: 'Show on the map' }, index + 1),
     h(
       'div',
-      { class: 'stop-row' },
-      h('span', { class: 'handle', title: 'Drag to reorder' }, '⋮⋮'),
-      h('span', { class: 'num', onclick: () => hooks.focusStop(id), title: 'Show on map', style: 'cursor:pointer' }, index + 1),
-      h('input', {
-        class: 'emoji-in',
-        value: w.emoji,
-        maxlength: 8,
-        title: 'Flag / emoji',
-        placeholder: '🏳️',
-        oninput: (e: Event) => set((t) => (t.emoji = (e.target as HTMLInputElement).value)),
-      }),
+      { class: 'stop-main' },
       h('input', {
         class: 'label-in',
         value: w.label,
         placeholder: w.name,
-        title: 'Label shown in the video',
+        title: 'Name shown in the video',
+        'aria-label': 'Stop name',
         oninput: (e: Event) => set((t) => (t.label = (e.target as HTMLInputElement).value)),
       }),
-      h('button', {
-        class: 'icon-btn danger',
-        title: 'Remove stop',
+      h('div', { class: 'stop-sub' }, icon('MapPin', 13), sub),
+      h(
+        'label',
+        { class: 'stay', title: 'How long the video pauses here' },
+        icon('Clock', 14),
+        'Stay',
+        h('input', {
+          type: 'range',
+          min: 0,
+          max: 5,
+          step: 0.5,
+          value: w.dwell,
+          oninput: (e: Event) => {
+            const v = +(e.target as HTMLInputElement).value;
+            stayVal.textContent = fmtSec(v);
+            set((t) => (t.dwell = v));
+          },
+        }),
+        stayVal,
+      ),
+    ),
+    h(
+      'button',
+      {
+        class: 'icon-btn remove',
+        title: 'Remove this stop',
+        'aria-label': 'Remove stop',
         onclick: () =>
           store.update(
             (pr) => {
@@ -190,25 +263,8 @@ function stopCard(p: Project, id: string, index: number, hooks: SidebarHooks): H
             },
             { structural: true },
           ),
-      }, '✕'),
-    ),
-    h(
-      'div',
-      { class: 'stop-details' },
-      h('label', { class: 'field' }, 'Coordinates', coordInput),
-      h(
-        'label',
-        { class: 'field' },
-        'Pause (s)',
-        h('input', {
-          type: 'number',
-          min: 0,
-          max: 30,
-          step: 0.5,
-          value: w.dwell,
-          oninput: (e: Event) => set((t) => (t.dwell = Math.max(0, +(e.target as HTMLInputElement).value || 0))),
-        }),
-      ),
+      },
+      icon('X', 16),
     ),
   );
 
@@ -258,208 +314,275 @@ function stopCard(p: Project, id: string, index: number, hooks: SidebarHooks): H
   return li;
 }
 
-/** After a reorder, sea curves pointing at old neighbours no longer make sense. */
+/** After a reorder, sea curves and imported tracks no longer connect the right stops. */
 function resetSeaCurves(pr: Project) {
   pr.waypoints.forEach((w, i) => {
     const s = pr.segments[w.id];
     const next = pr.waypoints[i + 1];
     if (s && next && s.mode === 'sea' && s.pathSource !== 'custom') s.via = [defaultVia([w.lng, w.lat], [next.lng, next.lat])];
     if (s && s.pathSource === 'custom' && s.track) {
-      // An imported track no longer connects these stops.
       s.pathSource = 'auto';
       s.track = undefined;
     }
   });
 }
 
-function segmentRow(p: Project, seg: Segment, hooks: SidebarHooks): HTMLElement {
+function legRow(p: Project, seg: Segment, hooks: SidebarHooks): HTMLElement {
   const id = seg.fromId;
+  const info = MODE_INFO[seg.mode];
   const set = (fn: (s: Segment) => void, structural = false) =>
     store.update((pr) => {
       const s = pr.segments[id];
       if (s) fn(s);
     }, { structural });
-  const open = openSegments.has(id);
   const status = hooks.routeStatus(id);
-  const dist = hooks.segmentDistance(id);
-  const statusText =
-    status === 'loading' ? '⏳ routing…' : status === 'fallback' ? '⚠ road route unavailable — straight line' : status === 'ok' ? '✓ road route' : '';
-
+  const si = hooks.segmentInfo(id);
   const idx = p.waypoints.findIndex((w) => w.id === id);
+  const fromWp = p.waypoints[idx];
   const toWp = p.waypoints[idx + 1];
+  const open = openLeg === id;
 
-  const extra = h(
+  const meta = si ? [seg.mode !== 'jump' ? formatDistance(si.distance) : '', fmtSec(si.duration)].filter(Boolean).join(' · ') : '';
+  const pill = h(
+    'button',
+    {
+      class: 'leg-pill',
+      title: 'Change how you travel this leg',
+      onclick: () => {
+        openLeg = open ? null : id;
+        renderStops(store.project, hooks);
+      },
+    },
+    h('span', { class: 'mode-dot', style: `background:${seg.mode === 'jump' ? '#9ca3af' : seg.color}` }, icon(info.icon, 15)),
+    info.label,
+    meta ? h('span', { class: 'meta' }, meta) : null,
+    h('span', { class: 'chev' }, icon('ChevronDown', 16)),
+  );
+  const statusEl = h(
+    'span',
+    { class: `leg-status ${status ?? ''}`, dataset: { status: id } },
+    status === 'loading' ? 'Finding the road…' : status === 'fallback' ? 'Road route unavailable, using a straight line' : '',
+  );
+
+  const li = h('li', { class: `leg${open ? ' open' : ''}`, dataset: { seg: id } }, pill, statusEl);
+  if (!open) return li;
+
+  // ---- editor ----
+  const modeGrid = h(
     'div',
-    { class: 'seg-extra', hidden: !open },
-    h(
-      'label',
-      { class: 'field' },
-      'Path',
+    { class: 'mode-grid' },
+    ...MODES.map((m) =>
       h(
-        'select',
+        'button',
         {
-          onchange: (e: Event) => set((s) => (s.pathSource = (e.target as HTMLSelectElement).value as Segment['pathSource']), true),
+          class: seg.mode === m ? 'on' : '',
+          onclick: () =>
+            set((s) => {
+              s.mode = m;
+              s.color = MODE_INFO[m].color;
+              s.dashed = MODE_INFO[m].dashed;
+              if (s.pathSource === 'custom' && !s.track) s.pathSource = 'auto';
+              if (m === 'sea' && !s.via.length && toWp) s.via = [defaultVia([fromWp.lng, fromWp.lat], [toWp.lng, toWp.lat])];
+            }, true),
         },
-        h('option', { value: 'auto', selected: seg.pathSource === 'auto' }, seg.mode === 'car' || seg.mode === 'walk' ? 'Follow roads / paths' : seg.mode === 'sea' ? 'Curve (drag ◆ on map)' : 'Great-circle arc'),
-        h('option', { value: 'straight', selected: seg.pathSource === 'straight' }, 'Straight / geodesic'),
-        seg.track ? h('option', { value: 'custom', selected: seg.pathSource === 'custom' }, 'Imported GPS track') : null,
+        icon(MODE_INFO[m].icon, 20),
+        MODE_INFO[m].label,
       ),
     ),
-    h(
-      'label',
-      { class: 'field' },
-      'Icon (emoji)',
-      h('input', {
-        value: seg.icon,
-        placeholder: MODE_INFO[seg.mode].icon || 'none',
-        maxlength: 8,
-        oninput: (e: Event) => set((s) => (s.icon = (e.target as HTMLInputElement).value)),
+  );
+
+  const swatches = h(
+    'div',
+    { class: 'swatches' },
+    ...COLOR_PRESETS.map((c) =>
+      h('button', {
+        class: `swatch${seg.color.toLowerCase() === c ? ' on' : ''}`,
+        style: `background:${c}`,
+        title: c,
+        'aria-label': `Colour ${c}`,
+        onclick: () => set((s) => (s.color = c), true),
       }),
     ),
     h(
       'label',
-      { class: 'field' },
-      `Line width (${seg.width}px)`,
+      { class: `swatch swatch-custom${COLOR_PRESETS.includes(seg.color.toLowerCase()) ? '' : ' on'}`, title: 'Pick any colour' },
+      h('input', { type: 'color', value: seg.color, onchange: (e: Event) => set((s) => (s.color = (e.target as HTMLInputElement).value), true) }),
+    ),
+  );
+
+  const toggle = (options: [string, string][], current: string, onPick: (v: string) => void) =>
+    h(
+      'div',
+      { class: 'seg-toggle' },
+      ...options.map(([v, label]) => h('button', { class: current === v ? 'on' : '', onclick: () => onPick(v) }, label)),
+    );
+
+  const durVal = h('span', { class: 'val' }, fmtSec(seg.duration));
+  const durationBlock = h(
+    'div',
+    {},
+    h(
+      'label',
+      { class: 'switch-row', style: 'padding:0' },
+      h('span', { class: 'ed-label', style: 'margin:0' }, 'Time it automatically by distance'),
       h('input', {
-        type: 'range',
-        min: 1,
-        max: 12,
-        step: 0.5,
-        value: seg.width,
-        oninput: (e: Event) => {
-          const v = +(e.target as HTMLInputElement).value;
-          ((e.target as HTMLElement).parentElement!.firstChild as Text).textContent = `Line width (${v}px)`;
-          set((s) => (s.width = v));
-        },
+        type: 'checkbox',
+        class: 'switch',
+        checked: seg.autoDuration,
+        onchange: (e: Event) =>
+          set((s) => {
+            s.autoDuration = (e.target as HTMLInputElement).checked;
+            if (!s.autoDuration && si) s.duration = Math.round(si.duration * 2) / 2;
+          }, true),
       }),
     ),
+    seg.autoDuration
+      ? h('p', { class: 'hint', style: 'margin-top:6px' }, `Takes ${si ? fmtSec(si.duration) : '…'} in the video. Change the overall pace under Look & feel.`)
+      : h(
+          'div',
+          { class: 'range-line', style: 'margin-top:8px' },
+          h('input', {
+            type: 'range',
+            min: 0.5,
+            max: 10,
+            step: 0.5,
+            value: seg.duration,
+            oninput: (e: Event) => {
+              const v = +(e.target as HTMLInputElement).value;
+              durVal.textContent = fmtSec(v);
+              set((s) => (s.duration = v));
+            },
+          }),
+          durVal,
+        ),
+  );
+
+  const widthVal = h('span', { class: 'val' }, `${seg.width}px`);
+  const editor = h(
+    'div',
+    { class: 'leg-editor' },
+    h('div', {}, h('div', { class: 'ed-label' }, 'How do you get there?'), modeGrid),
+    seg.mode !== 'jump'
+      ? h(
+          'div',
+          {},
+          h('div', { class: 'ed-label' }, 'Line'),
+          swatches,
+          h(
+            'div',
+            { class: 'row', style: 'margin-top:10px' },
+            toggle([['solid', 'Solid'], ['dashed', 'Dashed']], seg.dashed ? 'dashed' : 'solid', (v) => set((s) => (s.dashed = v === 'dashed'), true)),
+            h(
+              'div',
+              { class: 'range-line', style: 'flex:1' },
+              h('input', {
+                type: 'range',
+                min: 2,
+                max: 10,
+                step: 0.5,
+                value: seg.width,
+                title: 'Thickness',
+                oninput: (e: Event) => {
+                  const v = +(e.target as HTMLInputElement).value;
+                  widthVal.textContent = `${v}px`;
+                  set((s) => (s.width = v));
+                },
+              }),
+              widthVal,
+            ),
+          ),
+        )
+      : h('p', { class: 'hint' }, 'The camera moves straight to the next stop without drawing a line.'),
+    seg.mode === 'car' || seg.mode === 'walk' || seg.track
+      ? h(
+          'div',
+          {},
+          h('div', { class: 'ed-label' }, 'Path'),
+          toggle(
+            [
+              ...(seg.track ? ([['custom', 'GPS track']] as [string, string][]) : []),
+              ['auto', seg.mode === 'walk' ? 'Follow paths' : seg.mode === 'car' ? 'Follow roads' : 'Natural'],
+              ['straight', 'Straight line'],
+            ],
+            seg.pathSource,
+            (v) => set((s) => (s.pathSource = v as Segment['pathSource']), true),
+          ),
+        )
+      : null,
     seg.mode === 'sea'
       ? h(
           'div',
-          { class: 'field', style: 'justify-content:flex-end; flex-direction:row; gap:6px' },
-          h('button', {
-            class: 'small-btn',
-            title: 'Add another bend point',
-            onclick: () =>
-              set((s) => {
-                const a = [p.waypoints[idx].lng, p.waypoints[idx].lat] as [number, number];
-                const last = s.via[s.via.length - 1] ?? a;
-                const b = toWp ? ([toWp.lng, toWp.lat] as [number, number]) : a;
-                s.via.push([(last[0] + b[0]) / 2, (last[1] + b[1]) / 2]);
-              }, true),
-          }, '＋ bend'),
-          h('button', {
-            class: 'small-btn',
-            title: 'Reset the curve',
-            onclick: () =>
-              set((s) => {
-                if (toWp) s.via = [defaultVia([p.waypoints[idx].lng, p.waypoints[idx].lat], [toWp.lng, toWp.lat])];
-              }, true),
-          }, '↺ reset'),
+          {},
+          h('div', { class: 'ed-label' }, 'Boat route'),
+          h('p', { class: 'hint', style: 'margin-bottom:8px' }, 'Drag the white diamonds on the map to steer around land.'),
+          h(
+            'div',
+            { class: 'row' },
+            h('button', {
+              class: 'small-btn',
+              onclick: () =>
+                set((s) => {
+                  const a: [number, number] = [fromWp.lng, fromWp.lat];
+                  const last = s.via[s.via.length - 1] ?? a;
+                  const b: [number, number] = toWp ? [toWp.lng, toWp.lat] : a;
+                  s.via.push([(last[0] + b[0]) / 2, (last[1] + b[1]) / 2]);
+                }, true),
+            }, 'Add a bend'),
+            h('button', {
+              class: 'small-btn',
+              onclick: () =>
+                set((s) => {
+                  if (toWp) s.via = [defaultVia([fromWp.lng, fromWp.lat], [toWp.lng, toWp.lat])];
+                }, true),
+            }, 'Reset curve'),
+          ),
         )
       : null,
-    statusText || dist ? h('div', { class: `status ${status ?? ''} wide` }, [dist ? formatDistance(dist) : '', statusText].filter(Boolean).join(' · ')) : null,
+    h('div', {}, h('div', { class: 'ed-label' }, 'Duration'), durationBlock),
   );
-
-  return h(
-    'li',
-    { class: 'segment', dataset: { seg: id } },
-    h(
-      'div',
-      { class: 'modes' },
-      ...MODES.map((m) =>
-        h(
-          'button',
-          {
-            class: seg.mode === m ? 'on' : '',
-            title: MODE_INFO[m].label,
-            onclick: () =>
-              set((s) => {
-                s.mode = m;
-                s.color = MODE_INFO[m].color;
-                s.dashed = MODE_INFO[m].dashed;
-                if (s.pathSource === 'custom' && !s.track) s.pathSource = 'auto';
-                if (m === 'sea' && !s.via.length && toWp) s.via = [defaultVia([p.waypoints[idx].lng, p.waypoints[idx].lat], [toWp.lng, toWp.lat])];
-              }, true),
-          },
-          MODE_INFO[m].icon || '⤼',
-        ),
-      ),
-    ),
-    h(
-      'div',
-      { class: 'seg-row' },
-      h('label', { title: 'Travel time in seconds' }, '⏱ ', h('input', {
-        type: 'number',
-        min: 0.5,
-        max: 60,
-        step: 0.5,
-        value: seg.duration,
-        oninput: (e: Event) => set((s) => (s.duration = Math.max(0.5, +(e.target as HTMLInputElement).value || 0.5))),
-      }), ' s'),
-      seg.mode !== 'jump'
-        ? h('input', {
-            type: 'color',
-            value: seg.color,
-            title: 'Line colour',
-            oninput: (e: Event) => set((s) => (s.color = (e.target as HTMLInputElement).value)),
-          })
-        : null,
-      seg.mode !== 'jump'
-        ? h('label', { class: 'check', title: 'Dashed line' }, h('input', {
-            type: 'checkbox',
-            checked: seg.dashed,
-            onchange: (e: Event) => set((s) => (s.dashed = (e.target as HTMLInputElement).checked)),
-          }), 'dashed')
-        : h('span', {}, 'camera jumps, no line'),
-      h('button', {
-        class: 'seg-more',
-        onclick: (e: Event) => {
-          if (openSegments.has(id)) openSegments.delete(id);
-          else openSegments.add(id);
-          extra.hidden = !openSegments.has(id);
-          (e.target as HTMLElement).textContent = extra.hidden ? 'More ▾' : 'Less ▴';
-        },
-      }, open ? 'Less ▴' : 'More ▾'),
-      h('span', { class: `status ${status ?? ''}`, dataset: { status: id } }, status === 'loading' ? '⏳' : status === 'fallback' ? '⚠' : ''),
-    ),
-    extra,
-  );
+  li.append(editor);
+  return li;
 }
 
 /** Update only the routing indicators (no full re-render, inputs keep focus). */
 export function updateStatuses(hooks: SidebarHooks) {
   document.querySelectorAll<HTMLElement>('[data-status]').forEach((el) => {
     const st = hooks.routeStatus(el.dataset.status!);
-    el.className = `status ${st ?? ''}`;
-    el.textContent = st === 'loading' ? '⏳' : st === 'fallback' ? '⚠' : '';
-    el.title = st === 'fallback' ? 'Road routing unavailable — using a straight line' : '';
+    el.className = `leg-status ${st ?? ''}`;
+    el.textContent = st === 'loading' ? 'Finding the road…' : st === 'fallback' ? 'Road route unavailable, using a straight line' : '';
   });
 }
 
-// ---------------- video settings ----------------
+// ================================================================ look & feel
+
 export function renderVideoSettings(s: VideoSettings) {
   const panel = $('#panel-video');
-  const set = <K extends keyof VideoSettings>(k: K, v: VideoSettings[K], structural = false) =>
+  const scrollTop = panel.scrollTop;
+  const advOpen = !!panel.querySelector('details.advanced[open]');
+  const set = <K extends keyof VideoSettings>(k: K, v: VideoSettings[K], structural = true) =>
     store.update((p) => (p.settings[k] = v), { structural });
 
-  const text = (k: 'title' | 'subtitle', label: string, ph = '') =>
-    h('label', { class: 'field wide' }, label, h('input', { value: s[k], placeholder: ph, oninput: (e: Event) => set(k, (e.target as HTMLInputElement).value) }));
+  const section = (title: string, sub: string | null, ...body: (Node | null)[]) =>
+    h('div', { class: 'section' }, h('h3', {}, title), sub ? h('p', { class: 'sub' }, sub) : null, ...body);
 
-  const select = <K extends keyof VideoSettings>(k: K, label: string, opts: [string, string][], num = false, wide = false) =>
-    h(
-      'label',
-      { class: `field${wide ? ' wide' : ''}` },
-      label,
-      h(
-        'select',
-        { onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; set(k, (num ? +v : v) as VideoSettings[K], true); } },
-        ...opts.map(([v, t]) => h('option', { value: v, selected: String(s[k]) === v }, t)),
-      ),
-    );
+  const aspects: [VideoSettings['aspect'], string, string][] = [
+    ['16:9', 'Landscape', 's169'],
+    ['9:16', 'Story', 's916'],
+    ['1:1', 'Square', 's11'],
+    ['4:5', 'Portrait', 's45'],
+  ];
+
+  const cameras: [VideoSettings['camera'], string, string][] = [
+    ['follow', 'Follow', 'Stays close to the traveller'],
+    ['cinematic', 'Cinematic', 'Tilts and turns with the route'],
+    ['overview', 'Overview', 'Whole route, camera stays still'],
+  ];
+
+  const switchRow = (k: 'globe' | 'showLabels' | 'showStats' | 'showFuturePath', label: string) =>
+    h('label', { class: 'switch-row' }, h('span', {}, label), h('input', { type: 'checkbox', class: 'switch', checked: s[k], onchange: (e: Event) => set(k, (e.target as HTMLInputElement).checked) }));
 
   const range = (k: 'pitch' | 'stopZoom' | 'intro' | 'outro' | 'bitrateMbps', label: string, min: number, max: number, step: number, unit = '') => {
-    const val = h('span', { class: 'range-val' }, `${s[k]}${unit}`);
+    const val = h('span', { class: 'val' }, `${s[k]}${unit}`);
     return h(
       'label',
       { class: 'field' },
@@ -473,56 +596,113 @@ export function renderVideoSettings(s: VideoSettings) {
         oninput: (e: Event) => {
           const v = +(e.target as HTMLInputElement).value;
           val.textContent = `${v}${unit}`;
-          set(k, v);
+          set(k, v, false);
         },
       }),
     );
   };
 
-  const check = (k: 'showLabels' | 'showFuturePath' | 'showStats' | 'globe', label: string) =>
-    h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: s[k], onchange: (e: Event) => set(k, (e.target as HTMLInputElement).checked, true) }), label);
+  const select = <K extends 'resolution' | 'fps'>(k: K, label: string, opts: [number, string][]) =>
+    h(
+      'label',
+      { class: 'field' },
+      label,
+      h(
+        'select',
+        { onchange: (e: Event) => set(k, +(e.target as HTMLSelectElement).value as VideoSettings[K]) },
+        ...opts.map(([v, t]) => h('option', { value: v, selected: s[k] === v }, t)),
+      ),
+    );
 
-  panel.replaceChildren(
+  const advanced = h(
+    'details',
+    { class: 'advanced', open: advOpen },
+    h('summary', {}, 'More settings', icon('ChevronDown', 16)),
     h(
       'div',
-      { class: 'settings' },
-      h('h3', {}, 'Title card'),
-      h('div', { class: 'grid' }, text('title', 'Title', 'My Trip'), text('subtitle', 'Subtitle', 'Summer 2026')),
-      h('h3', {}, 'Format'),
-      h(
-        'div',
-        { class: 'grid' },
-        select('aspect', 'Aspect ratio', [['16:9', '16:9 Landscape'], ['9:16', '9:16 Story'], ['1:1', '1:1 Square'], ['4:5', '4:5 Portrait']]),
-        select('resolution', 'Resolution', [['720', '720p'], ['1080', '1080p'], ['1440', '1440p']], true),
-        select('fps', 'Frame rate', [['24', '24 fps'], ['30', '30 fps'], ['60', '60 fps']], true),
-        range('bitrateMbps', 'Bitrate', 2, 40, 1, ' Mbps'),
-      ),
-      h('h3', {}, 'Map'),
-      h(
-        'div',
-        { class: 'grid' },
-        select('mapStyle', 'Style', MAP_STYLES.map((m) => [m.id, m.label]), false, true),
-        check('globe', '🌍 Globe projection'),
-        check('showFuturePath', 'Preview upcoming route'),
-      ),
-      h('h3', {}, 'Camera'),
-      h(
-        'div',
-        { class: 'grid' },
-        select('camera', 'Mode', [['follow', 'Follow traveller'], ['cinematic', 'Cinematic (rotate + tilt)'], ['overview', 'Static overview']], false, true),
-        range('stopZoom', 'Stop zoom', 2, 14, 0.5),
-        range('pitch', 'Tilt', 0, 60, 1, '°'),
-        range('intro', 'Intro', 0, 10, 0.5, 's'),
-        range('outro', 'Outro', 0, 10, 0.5, 's'),
-      ),
-      h('h3', {}, 'Overlays'),
-      h(
-        'div',
-        { class: 'grid' },
-        check('showLabels', 'Stop labels'),
-        check('showStats', 'Distance counter'),
-        select('labelTheme', 'Label theme', [['light', 'Light'], ['dark', 'Dark']], false, true),
-      ),
+      { class: 'adv-grid' },
+      select('resolution', 'Resolution', [[720, '720p (HD)'], [1080, '1080p (Full HD)'], [1440, '1440p (2K)']]),
+      select('fps', 'Smoothness', [[24, '24 fps (film)'], [30, '30 fps'], [60, '60 fps (smoothest)']]),
+      range('stopZoom', 'Zoom at stops', 2, 14, 0.5),
+      range('pitch', '3D tilt', 0, 60, 1, '°'),
+      range('intro', 'Intro', 0, 8, 0.5, ' s'),
+      range('outro', 'Ending', 0, 8, 0.5, ' s'),
+      range('bitrateMbps', 'Video quality', 4, 40, 1, ' Mbps'),
     ),
   );
+
+  panel.replaceChildren(
+    section(
+      'Title',
+      'Shown at the start and the end of your video.',
+      h('input', { class: 'text-in', value: s.title, placeholder: 'e.g. Summer in Europe', oninput: (e: Event) => set('title', (e.target as HTMLInputElement).value, false) }),
+      h('input', { class: 'text-in', value: s.subtitle, placeholder: 'Subtitle (optional)', oninput: (e: Event) => set('subtitle', (e.target as HTMLInputElement).value, false) }),
+    ),
+    section(
+      'Video shape',
+      null,
+      h(
+        'div',
+        { class: 'card-grid c4' },
+        ...aspects.map(([v, label, cls]) =>
+          h('button', { class: `opt-card center${s.aspect === v ? ' on' : ''}`, onclick: () => set('aspect', v) }, h('span', { class: 'shape-box' }, h('span', { class: `shape ${cls}` })), h('b', {}, label), h('small', {}, v)),
+        ),
+      ),
+    ),
+    section(
+      'Map style',
+      null,
+      h(
+        'div',
+        { class: 'card-grid c3' },
+        ...MAP_STYLES.map((m) =>
+          h(
+            'button',
+            { class: `opt-card${s.mapStyle === m.id ? ' on' : ''}`, onclick: () => set('mapStyle', m.id) },
+            h(
+              'span',
+              { class: 'map-swatch', style: `background:${m.swatch[0]}` },
+              h('span', { class: 'water', style: `background:${m.swatch[1]}` }),
+              h('span', { class: 'road', style: `background:${m.swatch[2]}` }),
+            ),
+            h('b', {}, m.label),
+          ),
+        ),
+      ),
+      switchRow('globe', 'Show the earth as a globe'),
+    ),
+    section(
+      'Camera',
+      null,
+      h(
+        'div',
+        { class: 'card-grid c3' },
+        ...cameras.map(([v, label, desc]) => h('button', { class: `opt-card${s.camera === v ? ' on' : ''}`, onclick: () => set('camera', v) }, h('b', {}, label), h('small', {}, desc))),
+      ),
+    ),
+    section(
+      'Pace',
+      'How quickly the traveller moves between stops.',
+      h(
+        'div',
+        { class: 'seg-toggle' },
+        ...PACES.map((pc) => h('button', { class: Math.abs(s.pace - pc.value) < 0.01 ? 'on' : '', onclick: () => set('pace', pc.value) }, pc.label)),
+      ),
+    ),
+    section(
+      'On the map',
+      null,
+      switchRow('showLabels', 'Show place names'),
+      switchRow('showStats', 'Show distance travelled'),
+      switchRow('showFuturePath', 'Show the route ahead faintly'),
+      h(
+        'label',
+        { class: 'switch-row' },
+        h('span', {}, 'Dark name tags'),
+        h('input', { type: 'checkbox', class: 'switch', checked: s.labelTheme === 'dark', onchange: (e: Event) => set('labelTheme', (e.target as HTMLInputElement).checked ? 'dark' : 'light') }),
+      ),
+    ),
+    advanced,
+  );
+  panel.scrollTop = scrollTop;
 }

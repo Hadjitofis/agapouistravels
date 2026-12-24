@@ -2,7 +2,7 @@ import citiesRaw from './data/cities.json';
 import { parseCoords } from './geo';
 import type { GeoResult } from './types';
 
-type CityTuple = [string, string, string, number, number, number];
+type CityTuple = [name: string, ascii: string, cc: string, lat: number, lng: number, pop: number, iata: string];
 const cities = citiesRaw as CityTuple[];
 
 const regionNames = (() => {
@@ -22,39 +22,99 @@ export function countryName(cc: string): string {
   }
 }
 
-export function flagEmoji(cc: string): string {
-  if (!/^[a-z]{2}$/i.test(cc)) return '';
-  return String.fromCodePoint(...[...cc.toUpperCase()].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
-}
-
 const fold = (s: string) =>
   s
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 
-const index = cities.map((c) => ({ c, key: fold(c[0]), alt: c[1] ? fold(c[1]) : '' }));
+const index = cities.map((c) => ({
+  c,
+  key: fold(c[0]),
+  alt: c[1] ? fold(c[1]) : '',
+  codes: c[6] ? c[6].toLowerCase().split(' ') : [],
+}));
+
+// ---- countries ----
+export interface CountryHit {
+  cc: string;
+  name: string;
+  count: number;
+}
+
+const ALIASES: Record<string, string> = {
+  usa: 'US', us: 'US', america: 'US', 'united states of america': 'US', 'the states': 'US',
+  uk: 'GB', britain: 'GB', 'great britain': 'GB', england: 'GB', scotland: 'GB', wales: 'GB',
+  uae: 'AE', emirates: 'AE', holland: 'NL', 'czech republic': 'CZ', korea: 'KR',
+  'south korea': 'KR', 'north korea': 'KP', russia: 'RU', 'ivory coast': 'CI', turkey: 'TR',
+  burma: 'MM', persia: 'IR', vatican: 'VA', macedonia: 'MK', swaziland: 'SZ',
+};
+
+const countryCities = new Map<string, CityTuple[]>();
+for (const c of cities) {
+  const list = countryCities.get(c[2]);
+  if (list) list.push(c);
+  else countryCities.set(c[2], [c]);
+}
+const countries = [...countryCities.keys()].map((cc) => ({ cc, name: countryName(cc), key: fold(countryName(cc)) }));
+
+export function searchCountries(q: string): CountryHit[] {
+  const f = fold(q);
+  if (f.length < 2) return [];
+  const hits = new Map<string, number>();
+  const alias = ALIASES[f];
+  if (alias) hits.set(alias, 3);
+  for (const c of countries) {
+    let s = 0;
+    if (c.key === f) s = 3;
+    else if (f.length >= 3 && c.key.startsWith(f)) s = 2;
+    else if (f.length >= 4 && c.key.split(' ').some((w) => w.startsWith(f))) s = 1;
+    if (s) hits.set(c.cc, Math.max(s, hits.get(c.cc) ?? 0));
+  }
+  return [...hits.entries()]
+    .filter(([cc]) => countryCities.has(cc))
+    .sort((a, b) => b[1] - a[1] || (countryCities.get(b[0])!.length - countryCities.get(a[0])!.length))
+    .slice(0, 3)
+    .map(([cc]) => ({ cc, name: countryName(cc), count: countryCities.get(cc)!.length }));
+}
+
+/** True when the query names the country exactly (so its cities can be listed straight away). */
+export function isExactCountry(q: string, cc: string): boolean {
+  const f = fold(q);
+  return ALIASES[f] === cc || fold(countryName(cc)) === f;
+}
+
+const toResult = (c: CityTuple): GeoResult => ({
+  name: c[0],
+  detail: [countryName(c[2]), c[6] ? c[6].split(' ').join(' · ') : ''].filter(Boolean).join('  ·  '),
+  lng: c[4],
+  lat: c[3],
+  cc: c[2],
+  source: 'offline' as const,
+});
+
+/** Every bundled city in a country, biggest first. */
+export function citiesInCountry(cc: string): GeoResult[] {
+  return (countryCities.get(cc) ?? []).map(toResult);
+}
 
 export function searchOffline(q: string, limit = 8): GeoResult[] {
-  const f = fold(q.trim());
+  const f = fold(q);
   if (!f) return [];
   const scored: { s: number; c: CityTuple }[] = [];
-  for (const { c, key, alt } of index) {
+  for (const { c, key, alt, codes } of index) {
     let s = -1;
-    if (key === f || alt === f) s = 3;
+    if (f.length === 3 && codes.includes(f)) s = 4; // airport code, e.g. "lhr"
+    else if (key === f || alt === f) s = 3;
     else if (key.startsWith(f) || alt.startsWith(f)) s = 2;
     else if (f.length >= 3 && (key.includes(f) || alt.includes(f))) s = 1;
     if (s >= 0) scored.push({ s, c });
   }
   scored.sort((a, b) => b.s - a.s || b.c[5] - a.c[5]);
-  return scored.slice(0, limit).map(({ c }) => ({
-    name: c[0],
-    detail: countryName(c[2]),
-    lng: c[4],
-    lat: c[3],
-    cc: c[2],
-    source: 'offline' as const,
-  }));
+  return scored.slice(0, limit).map(({ c }) => toResult(c));
 }
 
 // --- Nominatim with strict throttling (≤ 1 request / second) and localStorage cache ---
@@ -159,5 +219,5 @@ export function nearestCity(lng: number, lat: number, maxKm = 40): GeoResult | n
     }
   }
   if (!best || Math.sqrt(bestD) * 111 > maxKm) return null;
-  return { name: best[0], detail: countryName(best[2]), lng: best[4], lat: best[3], cc: best[2], source: 'offline' };
+  return toResult(best);
 }

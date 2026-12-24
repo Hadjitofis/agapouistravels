@@ -11,8 +11,6 @@ export interface Waypoint {
   label: string;
   lng: number;
   lat: number;
-  /** Emoji or flag shown next to the label. */
-  emoji: string;
   /** Seconds the camera rests at this stop. */
   dwell: number;
 }
@@ -24,10 +22,10 @@ export interface Segment {
   color: string;
   width: number;
   dashed: boolean;
-  /** Travel time in seconds. */
+  /** Travel time in seconds (used when autoDuration is off). */
   duration: number;
-  /** Icon drawn at the head of the line ('' = default for mode). */
-  icon: string;
+  /** Derive the travel time from the distance. */
+  autoDuration: boolean;
   pathSource: PathSource;
   /** Sea / custom curve control points between start and end. */
   via: LngLat[];
@@ -55,6 +53,8 @@ export interface VideoSettings {
   showStats: boolean;
   labelTheme: 'light' | 'dark';
   bitrateMbps: number;
+  /** Animation pace multiplier: >1 is faster. */
+  pace: number;
 }
 
 export interface Project {

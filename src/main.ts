@@ -1,3 +1,4 @@
+import '@fontsource-variable/plus-jakarta-sans';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import { Marker, setWorkerUrl } from 'maplibre-gl';
@@ -15,11 +16,12 @@ import {
 } from './exporter';
 import { nearestCity } from './geocode';
 import { defaultVia, formatDistance, unwrap } from './geo';
+import { badgeImage, hydrateIcons, iconSvg, imagesReady, planeImage } from './icons';
 import { importIntoProject } from './importer';
 import { Renderer } from './renderer';
 import { fetchRoute, routingProfile, segmentGeometry } from './routing';
 import { initSearch, renderStops, renderVideoSettings, updateStatuses, type RouteStatus, type SidebarHooks } from './sidebar';
-import { MAP_STYLES, exportDimensions, makeSegment, makeWaypoint, normalize, resetToDemo, store } from './state';
+import { MODE_INFO, exportDimensions, makeSegment, makeWaypoint, normalize, resetToDemo, store } from './state';
 import { buildTimeline, type Timeline } from './timeline';
 import type { LngLat, Project } from './types';
 
@@ -37,7 +39,10 @@ let addOnClick = false;
 
 const hooks: SidebarHooks = {
   routeStatus: (id) => routeStatus.get(id),
-  segmentDistance: (id) => timeline?.segments.find((s) => s.seg.fromId === id)?.path.length,
+  segmentInfo: (id) => {
+    const sg = timeline?.segments.find((s) => s.seg.fromId === id);
+    return sg ? { distance: sg.path.length, duration: sg.end - sg.start } : undefined;
+  },
   focusStop: (id) => {
     const w = store.project.waypoints.find((x) => x.id === id);
     if (!w) return;
@@ -101,6 +106,7 @@ function geometry(seg: Project['segments'][string], from: Project['waypoints'][n
 
 let rebuildQueued = false;
 let statusDirty = false;
+let stopsDirty = false;
 function scheduleRebuild(statusChanged = false) {
   statusDirty ||= statusChanged;
   if (rebuildQueued) return;
@@ -115,12 +121,18 @@ function rebuild() {
   const p = store.project;
   timeline = buildTimeline(p, geometry, renderer.cssSize);
   renderer.setData(p, timeline);
+  // Warm the vehicle images so they're decoded before playback / export.
+  for (const sg of timeline.segments) {
+    const img = sg.seg.mode === 'air' ? planeImage(sg.seg.color) : badgeImage(MODE_INFO[sg.seg.mode].icon, sg.seg.color);
+    if (!img.complete) img.onload = () => draw();
+  }
   if (previewTime !== null) previewTime = Math.min(previewTime, timeline.duration);
   draw();
   syncMarkers();
   updateSummary();
-  if (statusDirty) {
+  if (statusDirty || stopsDirty) {
     statusDirty = false;
+    stopsDirty = false;
     renderStops(p, hooks);
   } else updateStatuses(hooks);
 }
@@ -132,18 +144,30 @@ function draw() {
   const scrub = $<HTMLInputElement>('#scrub');
   const t = previewTime ?? 0;
   scrub.value = String(Math.round((t / Math.max(0.01, timeline.duration)) * 1000));
-  $('#time').textContent = `${t.toFixed(1)} / ${timeline.duration.toFixed(1)} s`;
+  $('#time').textContent = `${clock(t)} / ${clock(timeline.duration)}`;
   const badge = $('#mode-badge');
-  badge.textContent = previewTime === null ? 'EDIT' : exporting ? 'REC' : 'PREVIEW';
+  badge.textContent = previewTime === null ? 'Editing · drag pins to move them' : exporting ? 'Recording' : 'Preview';
   badge.classList.toggle('preview', previewTime !== null);
-  $('#btn-play').textContent = playing ? '❚❚' : '▶';
+  const playBtn = $('#btn-play');
+  if (playBtn.dataset.state !== String(playing)) {
+    playBtn.dataset.state = String(playing);
+    playBtn.innerHTML = iconSvg(playing ? 'Pause' : 'Play', 20);
+  }
+  $('#btn-edit').hidden = previewTime === null;
 }
+
+const clock = (sec: number) => {
+  const whole = Math.round(sec);
+  const m = Math.floor(whole / 60);
+  const s = whole % 60;
+  return `${m}:${s < 10 ? '0' : ''}${s}`;
+};
 
 function updateSummary() {
   const n = store.project.waypoints.length;
   $('#trip-summary').textContent = n
-    ? `${n} stop${n === 1 ? '' : 's'} · ${formatDistance(timeline.totalDistance)} · ${timeline.duration.toFixed(1)} s video`
-    : 'Add stops to build your trip';
+    ? `${n} stop${n === 1 ? '' : 's'} · ${formatDistance(timeline.totalDistance)} · ${clock(timeline.duration)} video`
+    : 'Add your first stop to begin';
 }
 
 // ---------------------------------------------------------------- editor markers
@@ -230,7 +254,7 @@ renderer.map.on('click', (e) => {
   const c = nearestCity(lng, lat, 25);
   store.update(
     (p) => {
-      const w = makeWaypoint({ name: c?.name ?? `${lat.toFixed(3)}, ${lng.toFixed(3)}`, lng, lat }, c?.cc ?? '');
+      const w = makeWaypoint({ name: c?.name ?? `${lat.toFixed(3)}, ${lng.toFixed(3)}`, lng, lat });
       const last = p.waypoints[p.waypoints.length - 1];
       if (last) p.segments[last.id] = makeSegment(last, w, p.waypoints.length > 1 ? p.segments[p.waypoints[p.waypoints.length - 2].id]?.mode : 'air');
       p.waypoints.push(w);
@@ -306,25 +330,23 @@ $('#btn-addclick').addEventListener('click', (e) => {
   document.body.classList.toggle('add-click', addOnClick);
   if (addOnClick) {
     setEditMode();
-    toast('Click anywhere on the map to add a stop.');
+    toast('Tap anywhere on the map to add a stop.');
   }
 });
 
 // ---------------------------------------------------------------- toolbar quick settings
-const quickStyle = $<HTMLSelectElement>('#quick-style');
-quickStyle.replaceChildren(...MAP_STYLES.map((m) => h('option', { value: m.id }, m.label)));
-quickStyle.addEventListener('change', () => store.update((p) => (p.settings.mapStyle = quickStyle.value), { structural: true }));
-$<HTMLSelectElement>('#quick-aspect').addEventListener('change', (e) =>
-  store.update((p) => (p.settings.aspect = (e.target as HTMLSelectElement).value as Project['settings']['aspect']), { structural: true }),
-);
+const aspectSwitch = $('#quick-aspect');
+aspectSwitch.addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-aspect]');
+  if (btn) store.update((p) => (p.settings.aspect = btn.dataset.aspect as Project['settings']['aspect']), { structural: true });
+});
 $<HTMLInputElement>('#quick-globe').addEventListener('change', (e) =>
   store.update((p) => (p.settings.globe = (e.target as HTMLInputElement).checked), { structural: true }),
 );
 
 function syncToolbar() {
   const s = store.project.settings;
-  quickStyle.value = s.mapStyle;
-  $<HTMLSelectElement>('#quick-aspect').value = s.aspect;
+  aspectSwitch.querySelectorAll<HTMLElement>('[data-aspect]').forEach((b) => b.classList.toggle('on', b.dataset.aspect === s.aspect));
   $<HTMLInputElement>('#quick-globe').checked = s.globe;
 }
 
@@ -388,7 +410,7 @@ menuPop.addEventListener('click', async (e) => {
       setTimeout(fitAll, 50);
       break;
     case 'clear':
-      if (confirm('Remove all stops? (You can undo with Ctrl+Z.)')) store.update((p) => ((p.waypoints = []), (p.segments = {})), { structural: true });
+      if (confirm('Remove all stops? You can undo this with Ctrl+Z.')) store.update((p) => ((p.waypoints = []), (p.segments = {})), { structural: true });
       break;
   }
 });
@@ -537,7 +559,7 @@ $('#btn-export').addEventListener('click', () => {
   pause();
   const s = store.project.settings;
   const { width, height } = exportDimensions(s);
-  $('#export-size').textContent = `${width}×${height} · ${s.fps} fps · ${timeline.duration.toFixed(1)} s · ${s.bitrateMbps} Mbps`;
+  $('#export-size').textContent = `${s.aspect} · ${width}×${height} · ${clock(timeline.duration)} long`;
   const wc = supportsWebCodecs();
   const webcodecsLabel = $('#method-webcodecs');
   webcodecsLabel.classList.toggle('disabled', !wc);
@@ -565,7 +587,7 @@ function showResult(res: ExportResult) {
   const a = $<HTMLAnchorElement>('#export-download');
   a.href = url;
   a.download = `${slug(store.project.settings.title)}.${res.ext}`;
-  a.textContent = `⬇ Download ${res.ext.toUpperCase()} (${(res.blob.size / 1e6).toFixed(1)} MB)`;
+  a.innerHTML = `${iconSvg('Download', 18)} Download ${res.ext.toUpperCase()} · ${(res.blob.size / 1e6).toFixed(1)} MB`;
   $('#export-to-mp4').hidden = res.ext === 'mp4';
   $('#export-result').hidden = false;
 }
@@ -584,7 +606,7 @@ async function runExport(task: (signal: AbortSignal) => Promise<ExportResult>) {
   const t0 = performance.now();
   try {
     const res = await task(exportAbort.signal);
-    setProgress(1, `Done in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+    setProgress(1, `Your video is ready (took ${((performance.now() - t0) / 1000).toFixed(0)} s).`);
     showResult(res);
   } catch (err) {
     if ((err as Error).name === 'AbortError') setProgress(0, 'Cancelled.');
@@ -616,6 +638,7 @@ $('#export-start').addEventListener('click', () => {
   rebuild();
   runExport(async (signal) => {
     const job = { signal, onProgress: setProgress };
+    await Promise.all([document.fonts.ready, imagesReady()]);
     if (method === 'frames') {
       return recordFramePerfect(renderer, timeline, s, size, (fd.get('container') as 'mp4' | 'webm') ?? 'mp4', job);
     }
@@ -665,7 +688,7 @@ store.subscribe((p, { structural }) => {
     layoutStage();
   }
   if (structural) {
-    renderStops(p, hooks);
+    stopsDirty = true; // re-rendered in rebuild(), once durations are known
     renderVideoSettings(s);
     syncToolbar();
   }
@@ -674,6 +697,9 @@ store.subscribe((p, { structural }) => {
 
 // ---------------------------------------------------------------- boot
 initSearch();
+hydrateIcons();
+// Redraw canvas text once the bundled font is ready.
+document.fonts.load('700 16px "Plus Jakarta Sans Variable"').then(() => draw()).catch(() => undefined);
 (async () => {
   await loadFromHash();
   const p = store.project;

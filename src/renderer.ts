@@ -1,7 +1,10 @@
 import { Map as MapLibreMap, type GeoJSONSource, type StyleSpecification } from 'maplibre-gl';
+import { badgeImage, glyphImage, planeImage } from './icons';
 import { MAP_STYLES } from './state';
 import type { Frame, Timeline } from './timeline';
 import type { LngLat, Project } from './types';
+
+export const FONT = '"Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif';
 
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 
@@ -246,18 +249,17 @@ export class Renderer {
     const s = this.project.settings;
     const u = Math.min(cw, ch) / 100; // responsive unit
     const dark = s.labelTheme === 'dark';
-    const font = '"Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
-    const emojiFont = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+    const ink = dark ? '#ffffff' : '#1b1f2a';
+    const card = dark ? 'rgba(22,24,31,0.92)' : 'rgba(255,255,255,0.96)';
 
     // --- stops & labels ---
     this.timeline.stops.forEach((st, i) => {
       const lab = frame ? frame.labels[i] : { alpha: 1, pop: 1 };
       if (lab.alpha <= 0 || !this.visible(st.pos)) return;
       const pt = this.map.project(st.pos as [number, number]);
-      const color = this.timeline.segments[Math.min(i, this.timeline.segments.length - 1)]?.seg.color ?? '#e8505b';
+      const color = this.timeline.segments[Math.min(i, this.timeline.segments.length - 1)]?.seg.color ?? '#ef4b5c';
       ctx.globalAlpha = lab.alpha;
-      // dot
-      const r = u * 1.0 * (0.4 + 0.6 * easeOutBack(lab.pop));
+      const r = u * 0.95 * (0.4 + 0.6 * easeOutBack(lab.pop));
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, r + u * 0.45, 0, Math.PI * 2);
       ctx.fillStyle = '#ffffff';
@@ -267,45 +269,33 @@ export class Renderer {
       ctx.fillStyle = color;
       ctx.fill();
 
-      if (s.showLabels && (st.wp.label || st.wp.emoji)) {
+      if (s.showLabels && st.wp.label) {
         const k = easeOutBack(lab.pop);
-        const fs = u * 3.1;
+        const fs = u * 3;
         ctx.save();
         ctx.translate(pt.x, pt.y - r - u * 1.6);
         ctx.scale(0.6 + 0.4 * k, 0.6 + 0.4 * k);
-        ctx.font = `600 ${fs}px ${font}`;
-        const text = st.wp.label;
-        const tw = text ? ctx.measureText(text).width : 0;
-        ctx.font = `${fs}px ${emojiFont}`;
-        const ew = st.wp.emoji ? ctx.measureText(st.wp.emoji).width + (text ? fs * 0.35 : 0) : 0;
-        const padX = fs * 0.6;
-        const h = fs * 1.75;
-        const w = tw + ew + padX * 2;
-        ctx.shadowColor = 'rgba(0,0,0,0.25)';
-        ctx.shadowBlur = u * 1.2;
-        ctx.shadowOffsetY = u * 0.3;
-        ctx.fillStyle = dark ? 'rgba(20,22,28,0.92)' : 'rgba(255,255,255,0.96)';
+        ctx.font = `700 ${fs}px ${FONT}`;
+        const tw = ctx.measureText(st.wp.label).width;
+        const padX = fs * 0.75;
+        const h = fs * 1.85;
+        const w = tw + padX * 2;
+        ctx.shadowColor = 'rgba(15,23,42,0.22)';
+        ctx.shadowBlur = u * 1.4;
+        ctx.shadowOffsetY = u * 0.35;
+        ctx.fillStyle = card;
         roundRect(ctx, -w / 2, -h, w, h, h / 2);
         ctx.fill();
         ctx.shadowColor = 'transparent';
-        // pointer
         ctx.beginPath();
         ctx.moveTo(-u * 0.8, -1);
         ctx.lineTo(0, u * 0.9);
         ctx.lineTo(u * 0.8, -1);
         ctx.fill();
         ctx.textBaseline = 'middle';
-        let x = -w / 2 + padX;
-        if (st.wp.emoji) {
-          ctx.font = `${fs}px ${emojiFont}`;
-          ctx.fillText(st.wp.emoji, x, -h / 2 + fs * 0.05);
-          x += ew;
-        }
-        if (text) {
-          ctx.font = `600 ${fs}px ${font}`;
-          ctx.fillStyle = dark ? '#ffffff' : '#1d2129';
-          ctx.fillText(text, x, -h / 2 + fs * 0.05);
-        }
+        ctx.textAlign = 'center';
+        ctx.fillStyle = ink;
+        ctx.fillText(st.wp.label, 0, -h / 2 + fs * 0.04);
         ctx.restore();
       }
       ctx.globalAlpha = 1;
@@ -313,24 +303,36 @@ export class Renderer {
 
     if (!frame) return;
 
-    // --- moving icon ---
+    // --- moving vehicle ---
     if (frame.head && this.visible(frame.head.pos)) {
-      const h = frame.head;
-      const p = this.map.project(h.pos as [number, number]);
-      const q = this.map.project([h.pos[0] + h.dir[0], h.pos[1] + h.dir[1]]);
+      const hd = frame.head;
+      const p = this.map.project(hd.pos as [number, number]);
+      const q = this.map.project([hd.pos[0] + hd.dir[0], hd.pos[1] + hd.dir[1]]);
       const ang = Math.atan2(q.y - p.y, q.x - p.x);
-      const size = u * 5;
       ctx.save();
       ctx.translate(p.x, p.y);
-      if (h.mode === 'air') {
-        const custom = h.icon && h.icon !== '✈️';
-        if (custom) drawBadge(ctx, h.icon, size, h.color, emojiFont);
-        else {
+      if (hd.mode === 'air') {
+        // Climb, cruise, descend: the plane grows and its shadow drifts away from it.
+        const alt = Math.pow(Math.sin(Math.PI * Math.max(0, Math.min(1, hd.progress))), 0.6);
+        const size = u * (12 + 5 * alt);
+        const img = planeImage(hd.color);
+        if (img.complete && img.naturalWidth) {
           ctx.rotate(ang);
-          drawPlane(ctx, size * 1.15, h.color);
+          ctx.shadowColor = `rgba(15,23,42,${0.38 - 0.16 * alt})`;
+          ctx.shadowBlur = (u * 0.5 + u * 1.6 * alt) * scale;
+          ctx.shadowOffsetX = (u * 0.5 + u * 2.6 * alt) * scale;
+          ctx.shadowOffsetY = (u * 0.7 + u * 3.4 * alt) * scale;
+          ctx.drawImage(img, -size / 2, -size / 2, size, size);
         }
-      } else if (h.icon) {
-        drawBadge(ctx, h.icon, size, h.color, emojiFont);
+      } else {
+        const size = u * 6;
+        const img = badgeImage(hd.icon, hd.color);
+        if (img.complete && img.naturalWidth) {
+          ctx.shadowColor = 'rgba(15,23,42,0.3)';
+          ctx.shadowBlur = u * 1.2 * scale;
+          ctx.shadowOffsetY = u * 0.4 * scale;
+          ctx.drawImage(img, -size / 2, -size / 2, size, size);
+        }
       }
       ctx.restore();
     }
@@ -339,55 +341,63 @@ export class Renderer {
     if (frame.titleAlpha > 0.01 && (s.title || s.subtitle)) {
       ctx.save();
       ctx.globalAlpha = frame.titleAlpha;
-      const fs = u * 6.5;
-      ctx.font = `800 ${fs}px ${font}`;
-      const tw = ctx.measureText(s.title).width;
-      ctx.font = `500 ${fs * 0.45}px ${font}`;
+      const fs = u * 6.2;
+      const sfs = fs * 0.42;
+      ctx.font = `800 ${fs}px ${FONT}`;
+      const tw = s.title ? ctx.measureText(s.title).width : 0;
+      ctx.font = `500 ${sfs}px ${FONT}`;
       const sw = s.subtitle ? ctx.measureText(s.subtitle).width : 0;
-      const w = Math.max(tw, sw) + fs * 1.2;
-      const h = fs * (s.subtitle ? 2.05 : 1.55);
+      const w = Math.min(cw - u * 8, Math.max(tw, sw) + fs * 1.3);
+      const h = (s.title ? fs * 1.45 : fs * 0.5) + (s.subtitle ? sfs * 1.7 : fs * 0.1);
       const y = u * 6 + (1 - frame.titleAlpha) * -u * 3;
-      ctx.shadowColor = 'rgba(0,0,0,0.25)';
-      ctx.shadowBlur = u * 2;
-      ctx.fillStyle = dark ? 'rgba(20,22,28,0.9)' : 'rgba(255,255,255,0.94)';
-      roundRect(ctx, cw / 2 - w / 2, y, w, h, u * 2);
+      ctx.shadowColor = 'rgba(15,23,42,0.22)';
+      ctx.shadowBlur = u * 2.4;
+      ctx.shadowOffsetY = u * 0.5;
+      ctx.fillStyle = card;
+      roundRect(ctx, cw / 2 - w / 2, y, w, h, u * 2.4);
       ctx.fill();
       ctx.shadowColor = 'transparent';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
-      ctx.fillStyle = dark ? '#fff' : '#1d2129';
-      ctx.font = `800 ${fs}px ${font}`;
-      ctx.fillText(s.title, cw / 2, y + fs * 0.28);
+      let ty = y + fs * 0.3;
+      if (s.title) {
+        ctx.fillStyle = ink;
+        ctx.font = `800 ${fs}px ${FONT}`;
+        ctx.fillText(s.title, cw / 2, ty, w - fs * 0.8);
+        ty += fs * 1.15;
+      }
       if (s.subtitle) {
-        ctx.font = `500 ${fs * 0.45}px ${font}`;
-        ctx.fillStyle = dark ? 'rgba(255,255,255,0.75)' : 'rgba(29,33,41,0.7)';
-        ctx.fillText(s.subtitle, cw / 2, y + fs * 1.36);
+        ctx.font = `500 ${sfs}px ${FONT}`;
+        ctx.fillStyle = dark ? 'rgba(255,255,255,0.72)' : 'rgba(27,31,42,0.62)';
+        ctx.fillText(s.subtitle, cw / 2, ty, w - fs * 0.8);
       }
       ctx.restore();
     }
 
-    // --- stats ---
+    // --- distance counter ---
     if (s.showStats && frame.t > s.intro * 0.5) {
       const km = frame.distance / 1000;
       const txt = `${km < 100 ? km.toFixed(1) : Math.round(km).toLocaleString('en-US')} km`;
-      const active = frame.head ? frame.head.icon : '📍';
-      const fs = u * 3.2;
-      ctx.font = `700 ${fs}px ${font}`;
+      const fs = u * 3.1;
+      ctx.font = `700 ${fs}px ${FONT}`;
       const tw = ctx.measureText(txt).width;
-      const w = tw + fs * 2.9;
-      const h = fs * 1.9;
+      const iconSize = fs * 1.15;
+      const h = fs * 2;
+      const w = tw + iconSize + fs * 1.7;
       const x = u * 3;
       const y = ch - u * 3 - h - u * 2.5;
-      ctx.fillStyle = dark ? 'rgba(20,22,28,0.85)' : 'rgba(255,255,255,0.9)';
+      ctx.shadowColor = 'rgba(15,23,42,0.18)';
+      ctx.shadowBlur = u * 1.4;
+      ctx.fillStyle = card;
       roundRect(ctx, x, y, w, h, h / 2);
       ctx.fill();
+      ctx.shadowColor = 'transparent';
+      const glyph = glyphImage(frame.head ? frame.head.icon : 'Route', frame.head?.color ?? ink);
+      if (glyph.complete && glyph.naturalWidth) ctx.drawImage(glyph, x + fs * 0.6, y + (h - iconSize) / 2, iconSize, iconSize);
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
-      ctx.font = `${fs}px ${emojiFont}`;
-      ctx.fillText(active || '🧭', x + fs * 0.55, y + h / 2 + fs * 0.05);
-      ctx.font = `700 ${fs}px ${font}`;
-      ctx.fillStyle = dark ? '#fff' : '#1d2129';
-      ctx.fillText(txt, x + fs * 2.2, y + h / 2 + fs * 0.05);
+      ctx.fillStyle = ink;
+      ctx.fillText(txt, x + fs * 0.6 + iconSize + fs * 0.45, y + h / 2 + fs * 0.04);
     }
   }
 
@@ -396,7 +406,7 @@ export class Renderer {
     ctx.drawImage(this.map.getCanvas(), 0, 0, width, height);
     ctx.drawImage(this.overlay, 0, 0, width, height);
     const fs = Math.max(10, Math.round(height / 90));
-    ctx.font = `${fs}px system-ui, sans-serif`;
+    ctx.font = `500 ${fs}px ${FONT}`;
     ctx.textAlign = 'right';
     ctx.textBaseline = 'bottom';
     const text = attributionText(this.styleId);
@@ -436,43 +446,4 @@ export class Renderer {
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, Math.min(r, h / 2, w / 2));
-}
-
-function drawBadge(ctx: CanvasRenderingContext2D, icon: string, size: number, color: string, emojiFont: string) {
-  const r = size * 0.62;
-  ctx.shadowColor = 'rgba(0,0,0,0.3)';
-  ctx.shadowBlur = size * 0.25;
-  ctx.beginPath();
-  ctx.arc(0, 0, r, 0, Math.PI * 2);
-  ctx.fillStyle = '#fff';
-  ctx.fill();
-  ctx.shadowColor = 'transparent';
-  ctx.lineWidth = size * 0.1;
-  ctx.strokeStyle = color;
-  ctx.stroke();
-  ctx.font = `${size * 0.66}px ${emojiFont}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(icon, 0, size * 0.04);
-  ctx.textAlign = 'left';
-}
-
-/** Vector airplane pointing along +x. */
-function drawPlane(ctx: CanvasRenderingContext2D, size: number, color: string) {
-  const s = size / 24;
-  ctx.save();
-  ctx.scale(s, s);
-  ctx.shadowColor = 'rgba(0,0,0,0.35)';
-  ctx.shadowBlur = 4;
-  ctx.shadowOffsetY = 1;
-  const path = new Path2D(
-    'M12 0 C12 -1.1 11.1 -1.6 10.2 -1.6 L3.4 -1.6 L-3.2 -10.5 L-5.6 -10.5 L-2.4 -1.6 L-7.6 -1.6 L-9.6 -4.4 L-11.4 -4.4 L-10.2 0 L-11.4 4.4 L-9.6 4.4 L-7.6 1.6 L-2.4 1.6 L-5.6 10.5 L-3.2 10.5 L3.4 1.6 L10.2 1.6 C11.1 1.6 12 1.1 12 0 Z',
-  );
-  ctx.lineWidth = 2.6;
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineJoin = 'round';
-  ctx.stroke(path);
-  ctx.fillStyle = color;
-  ctx.fill(path);
-  ctx.restore();
 }

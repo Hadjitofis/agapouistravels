@@ -12,7 +12,8 @@ import {
   unmercX,
   unmercY,
 } from './geo';
-import { MODE_INFO } from './state';
+import { MODE_INFO, autoTravelSeconds } from './state';
+import type { IconName } from './icons';
 import type { LngLat, Project, Segment, TransportMode, Waypoint } from './types';
 
 export interface BuiltSegment {
@@ -49,7 +50,7 @@ export interface Frame {
   camera: Camera;
   /** Progress 0..1 of each segment (index-aligned with timeline.segments). */
   progress: number[];
-  head: { pos: LngLat; mode: TransportMode; icon: string; color: string; dir: LngLat } | null;
+  head: { pos: LngLat; mode: TransportMode; icon: IconName; color: string; dir: LngLat; progress: number } | null;
   /** Label visibility 0..1 and "pop" animation 0..1 for each stop. */
   labels: { alpha: number; pop: number }[];
   titleAlpha: number;
@@ -120,7 +121,7 @@ export function buildTimeline(
     lngOffset = Math.round((endLng - next.lng) / 360) * 360;
     const path = new Path(pts);
     const b = path.bounds();
-    const dur = Math.max(0.2, seg.duration);
+    const dur = seg.autoDuration ? autoTravelSeconds(path.length, s.pace) : Math.max(0.2, seg.duration);
     segments.push({
       seg,
       from: wp,
@@ -214,9 +215,10 @@ export function buildTimeline(
       head = {
         pos,
         mode: sg.seg.mode,
-        icon: sg.seg.icon || MODE_INFO[sg.seg.mode].icon,
+        icon: MODE_INFO[sg.seg.mode].icon,
         color: sg.seg.color,
         dir: [ahead[0] - behind[0], ahead[1] - behind[1]],
+        progress: (time - sg.start) / (sg.end - sg.start),
       };
     }
 
