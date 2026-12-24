@@ -35,11 +35,14 @@ export const PACES: { value: number; label: string }[] = [
 /**
  * Travel time from distance. Strongly compressed (logarithmic) so that long hops
  * don't drag: 100 km ≈ 1.4 s, 400 km ≈ 1.6 s, 2,000 km ≈ 2.0 s, 10,000 km ≈ 2.5 s.
+ * Flights take half that (≈ 0.7–1.3 s).
  */
-export function autoTravelSeconds(meters: number, pace = 1): number {
+export function autoTravelSeconds(meters: number, pace = 1, mode?: TransportMode): number {
   const km = Math.max(0, meters / 1000);
-  const s = 1.2 + 0.7 * Math.log10(1 + km / 150);
-  return Math.max(0.8, Math.min(4, s / Math.max(0.2, pace)));
+  let s = 1.2 + 0.7 * Math.log10(1 + km / 150);
+  if (mode === 'air') s *= 0.5;
+  const min = mode === 'air' ? 0.5 : 0.8;
+  return Math.max(min, Math.min(4, s / Math.max(0.2, pace)));
 }
 
 export const MAP_STYLES: { id: string; label: string; url: string; swatch: [land: string, water: string, road: string] }[] = [

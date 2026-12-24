@@ -121,7 +121,7 @@ export function buildTimeline(
     lngOffset = Math.round((endLng - next.lng) / 360) * 360;
     const path = new Path(pts);
     const b = path.bounds();
-    const dur = seg.autoDuration ? autoTravelSeconds(path.length, s.pace) : Math.max(0.2, seg.duration);
+    const dur = seg.autoDuration ? autoTravelSeconds(path.length, s.pace, seg.mode) : Math.max(0.2, seg.duration);
     segments.push({
       seg,
       from: wp,

@@ -1,10 +1,28 @@
-import { Map as MapLibreMap, type GeoJSONSource, type StyleSpecification } from 'maplibre-gl';
+import { Map as MapLibreMap, type GeoJSONSource, type StyleSpecification, type TransformStyleFunction } from 'maplibre-gl';
 import { badgeImage, glyphImage, planeImage } from './icons';
 import { MAP_STYLES } from './state';
 import type { Frame, Timeline } from './timeline';
 import type { LngLat, Project } from './types';
 
-export const FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+/** Same font as the app UI: the operating system's own (San Francisco on Apple devices). */
+export const FONT = 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Helvetica, Arial, sans-serif';
+
+/**
+ * Draw the map's own labels (cities, countries, seas…) with the system font instead of the
+ * style's web fonts. Without a glyphs URL MapLibre rasterises text locally with the CSS family
+ * named in `text-font`; the first entry only carries the weight / style it reads from the name.
+ */
+const systemFontLabels: TransformStyleFunction = (_previous, next) => {
+  const layers = next.layers.map((layer) => {
+    if (layer.type !== 'symbol' || !layer.layout?.['text-font']) return layer;
+    const names = JSON.stringify(layer.layout['text-font']).toLowerCase();
+    const weight = /bold|black|heavy/.test(names) ? 'Bold' : /semibold|medium/.test(names) ? 'Medium' : 'Regular';
+    const italic = names.includes('italic') ? ' Italic' : '';
+    return { ...layer, layout: { ...layer.layout, 'text-font': [`${weight}${italic}`, 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto'] } };
+  }) as StyleSpecification['layers'];
+  const { glyphs: _glyphs, ...rest } = next;
+  return { ...rest, layers };
+};
 
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 
@@ -72,6 +90,8 @@ export class Renderer {
     this.map = new MapLibreMap({
       container,
       style: styleFor(styleId),
+      transformStyle: systemFontLabels,
+      validateStyle: false, // styles without a glyphs URL would otherwise be rejected
       center: [0, 30],
       zoom: 1.5,
       attributionControl: { compact: true },
@@ -118,7 +138,7 @@ export class Renderer {
     if (id === this.styleId) return;
     this.styleId = id;
     this.styleReady = false;
-    this.map.setStyle(styleFor(id));
+    this.map.setStyle(styleFor(id), { transformStyle: systemFontLabels });
   }
 
   setGlobe(on: boolean) {
