@@ -1,6 +1,6 @@
 import citiesRaw from './data/cities.json';
 import { parseCoords } from './geo';
-import type { GeoResult } from './types';
+import type { GeoResult, TransportMode } from './types';
 
 type CityTuple = [name: string, ascii: string, cc: string, lat: number, lng: number, pop: number, iata: string, capital: 0 | 1];
 const cities = citiesRaw as CityTuple[];
@@ -239,16 +239,110 @@ export function capitalOf(cc: string): GeoResult | null {
   return toResult(list.find((c) => c[7]) ?? list[0]);
 }
 
-/** Split pasted text into place names: one per line, or separated by commas / semicolons. */
-export function splitPlaceList(text: string): string[] {
+/** One entry of a typed or pasted trip list. `mode` is how you travel *to* it. */
+export interface PlaceItem {
+  name: string;
+  mode?: TransportMode;
+}
+
+/** Words accepted after a dash, e.g. "Sofia -train" or "Sofia - boat". */
+const MODE_WORDS: Record<string, TransportMode> = {
+  plane: 'air', flight: 'air', fly: 'air', flying: 'air', air: 'air', airplane: 'air', aeroplane: 'air', aircraft: 'air',
+  car: 'car', drive: 'car', driving: 'car', road: 'car', bus: 'car', taxi: 'car', coach: 'car',
+  train: 'train', rail: 'train', railway: 'train', metro: 'train',
+  boat: 'sea', ship: 'sea', ferry: 'sea', sea: 'sea', cruise: 'sea', sail: 'sea',
+  walk: 'walk', walking: 'walk', foot: 'walk', hike: 'walk', bike: 'walk', bicycle: 'walk', cycle: 'walk', cycling: 'walk',
+  skip: 'jump', jump: 'jump',
+};
+const modeWord = (w: string): TransportMode | undefined => MODE_WORDS[w.toLowerCase()];
+
+/** "Sofia -train" / "Sofia - train" / "Sofia (train)" → name + mode. Hyphenated names stay whole. */
+function withMode(part: string): PlaceItem {
+  const t = part.replace(/^\s*(?:[*•·]|\d+[.)])\s*/, '').replace(/^\s*-\s+/, '').trim();
+  const m = t.match(/^(.*?)\s*(?:[-–—]\s*([a-z]+)|\(\s*([a-z]+)\s*\))\s*$/i);
+  const mode = m && modeWord(m[2] ?? m[3]);
+  return mode && m[1].trim() ? { name: m[1].trim(), mode } : { name: t };
+}
+
+/** Every city and country name we know, folded, for splitting space-separated lists. */
+let knownNames: Set<string> | null = null;
+function isKnownName(q: string): boolean {
+  if (!knownNames) {
+    knownNames = new Set<string>();
+    for (const { key, alt } of index) {
+      knownNames.add(key);
+      if (alt) knownNames.add(alt);
+    }
+    for (const cc of countryCities.keys()) knownNames.add(fold(countryName(cc)));
+    for (const k of Object.keys(ALIASES)) knownNames.add(k);
+  }
+  return knownNames.has(fold(q));
+}
+
+/**
+ * Split typed or pasted text into trip stops.
+ *
+ * New lines, semicolons or commas separate places. Text with only spaces
+ * (phones turn pasted line breaks into spaces) is split by matching the
+ * longest known city or country names, so "North Macedonia Kosovo" is two
+ * places. It counts as a list only when at least two names are recognised.
+ */
+export function parsePlaceList(text: string): PlaceItem[] {
   const t = text.trim();
   if (!t) return [];
   // A single "lat, lng" pair is one place, not two.
-  if (!/[\n;]/.test(t) && parseCoords(t)) return [t];
-  const parts = /[\n;]/.test(t) ? t.split(/[\n;]+/) : t.split(',');
-  return parts
-    .map((p) => p.replace(/^\s*(?:[-*•·]|\d+[.)])\s*/, '').trim()) // drop bullets / numbering
-    .filter(Boolean);
+  if (!/[\n;]/.test(t) && parseCoords(t)) return [{ name: t }];
+  if (/[\n;,]/.test(t)) {
+    const parts = /[\n;]/.test(t) ? t.split(/[\n;]+/) : t.split(',');
+    return parts.map(withMode).filter((p) => p.name);
+  }
+
+  // Space-separated: tokens, with "-train" style markers pulled out.
+  type Tok = { word: string } | { mode: TransportMode };
+  const toks: Tok[] = [];
+  const raw = t.split(/\s+/);
+  for (let i = 0; i < raw.length; i++) {
+    const w = raw[i];
+    const dashOnly = /^[-–—]$/.test(w) && raw[i + 1] && modeWord(raw[i + 1]);
+    const lead = w.match(/^[-–—(]([a-z]+)\)?$/i);
+    const tail = w.match(/^(.+?)[-–—]([a-z]+)$/i);
+    if (dashOnly) {
+      toks.push({ mode: modeWord(raw[++i])! });
+    } else if (lead && modeWord(lead[1])) {
+      toks.push({ mode: modeWord(lead[1])! });
+    } else if (tail && modeWord(tail[2])) {
+      toks.push({ word: tail[1] }, { mode: modeWord(tail[2])! });
+    } else toks.push({ word: w });
+  }
+
+  const out: (PlaceItem & { known: boolean })[] = [];
+  let i = 0;
+  while (i < toks.length) {
+    const tk = toks[i];
+    if ('mode' in tk) {
+      if (out.length) out[out.length - 1].mode = tk.mode;
+      i++;
+      continue;
+    }
+    let words: string[] = [];
+    for (let j = i; j < toks.length && j < i + 5; j++) {
+      const x = toks[j];
+      if ('mode' in x) break;
+      words.push(x.word);
+    }
+    let take = 0;
+    for (let L = words.length; L >= 1; L--) {
+      if (isKnownName(words.slice(0, L).join(' '))) {
+        take = L;
+        break;
+      }
+    }
+    out.push({ name: words.slice(0, Math.max(1, take)).join(' '), known: take > 0 });
+    i += Math.max(1, take);
+  }
+  const known = out.filter((p) => p.known).length;
+  const isList = known >= 2 || (out.length === 1 && out[0].mode);
+  return isList ? out.map(({ name, mode }) => (mode ? { name, mode } : { name })) : [{ name: t }];
 }
 
 /**

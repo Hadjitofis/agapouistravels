@@ -1705,3 +1705,17 @@ dialog::backdrop {
 .journey-head[hidden] {
   display: none;
 }
+
+.search-results li.r-list {
+  align-items: flex-start;
+  border-bottom: 1px solid var(--rule);
+}
+
+.search-results li.r-list .r-ic,
+.search-results li.r-list .r-name {
+  color: var(--green);
+}
+
+.r-detail.r-wrap {
+  white-space: normal;
+}

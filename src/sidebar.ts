@@ -5,7 +5,8 @@ import {
   isExactCountry,
   resolvePlaceOffline,
   searchCountries,
-  splitPlaceList,
+  parsePlaceList,
+  type PlaceItem,
   searchNominatim,
   searchOffline,
   type CountryHit,
@@ -32,7 +33,17 @@ type Item =
   | { kind: 'city'; r: GeoResult }
   | { kind: 'country'; c: CountryHit }
   | { kind: 'heading'; text: string }
-  | { kind: 'status'; text: string };
+  | { kind: 'status'; text: string }
+  | { kind: 'list'; places: PlaceItem[] };
+
+/** Text that should be added as a whole trip, not searched as one place. */
+const asList = (text: string): PlaceItem[] | null => {
+  const places = parsePlaceList(text);
+  return places.length > 1 || places[0]?.mode ? places : null;
+};
+
+const describeList = (places: PlaceItem[]) =>
+  places.map((p) => (p.mode && p.mode !== 'air' ? `${p.name} (${MODE_INFO[p.mode].label.toLowerCase()})` : p.name)).join(', ');
 
 export function initSearch() {
   const input = $<HTMLInputElement>('#search');
@@ -42,13 +53,32 @@ export function initSearch() {
   let ctl: AbortController | null = null;
   let expanded: string | null = null; // country code whose cities are listed
 
-  const selectable = () => items.map((it, i) => (it.kind === 'city' || it.kind === 'country' ? i : -1)).filter((i) => i >= 0);
+  const selectable = () => items.map((it, i) => (it.kind === 'city' || it.kind === 'country' || it.kind === 'list' ? i : -1)).filter((i) => i >= 0);
+  let listRow: Item | null = null; // "Add N stops" row shown above normal results
 
   const render = () => {
     list.replaceChildren(
       ...items.map((it, i) => {
         if (it.kind === 'heading') return h('li', { class: 'r-heading' }, it.text);
         if (it.kind === 'status') return h('li', { class: 'r-status' }, it.text);
+        if (it.kind === 'list')
+          return h(
+            'li',
+            {
+              class: `r-list ${i === active ? 'active' : ''}`,
+              onmousedown: (e: Event) => {
+                e.preventDefault();
+                activate(it);
+              },
+            },
+            h('span', { class: 'r-ic' }, icon('Route', 16)),
+            h(
+              'span',
+              { class: 'r-text' },
+              h('span', { class: 'r-name' }, `Add ${it.places.length} stop${it.places.length === 1 ? '' : 's'}`),
+              h('span', { class: 'r-detail r-wrap' }, describeList(it.places)),
+            ),
+          );
         const isCountry = it.kind === 'country';
         const li = h(
           'li',
@@ -75,7 +105,9 @@ export function initSearch() {
   };
 
   const activate = (it: Item) => {
-    if (it.kind === 'country') {
+    if (it.kind === 'list') {
+      addList(it.places);
+    } else if (it.kind === 'country') {
       expanded = it.c.cc;
       build(input.value.trim());
       input.focus();
@@ -102,8 +134,17 @@ export function initSearch() {
   };
 
   /** Build the dropdown for a query (offline results only; online results are appended later). */
-  const build = (q: string) => {
+  const addList = (places: PlaceItem[]) => {
+    input.value = '';
     items = [];
+    listRow = null;
+    expanded = null;
+    render();
+    addPlaceList(places);
+  };
+
+  const build = (q: string) => {
+    items = listRow ? [listRow] : [];
     active = 0;
     if (!q) return render();
     const c = coordResult(q);
@@ -111,6 +152,8 @@ export function initSearch() {
       items = [{ kind: 'city', r: c }];
       return render();
     }
+    // A clear list (new lines, commas, "-train"): only offer to add it.
+    if (listRow && /[\n;,]|[-–—(]\s*[a-z]+\)?\s*$/i.test(q)) return render();
     const countries = searchCountries(q);
     const exact = countries.find((k) => isExactCountry(q, k.cc));
     const listCountry = expanded && countries.some((k) => k.cc === expanded) ? expanded : exact?.cc;
@@ -125,7 +168,7 @@ export function initSearch() {
         items.push({ kind: 'heading', text: 'Countries' });
         items.push(...countries.map((k) => ({ kind: 'country' as const, c: k })));
       }
-      if (q.length >= 3 && cities.length < 3) remote(q);
+      if (q.length >= 3 && cities.length < 3 && !listRow) remote(q);
     }
     const first = selectable()[0];
     active = first ?? 0;
@@ -159,28 +202,36 @@ export function initSearch() {
     render();
   }, 450);
 
-  input.addEventListener('input', () => {
+  let lastLen = 0;
+  input.addEventListener('input', (e) => {
     ctl?.abort();
     expanded = null;
     const q = input.value.trim();
-    const parts = splitPlaceList(q);
-    if (parts.length > 1) {
-      items = [{ kind: 'status', text: `Press Enter to add ${parts.length} places: ${parts.join(', ')}` }];
-      return render();
+    const places = asList(q);
+    // Phones paste through the keyboard, often without a paste event and with
+    // line breaks turned into spaces: a big jump in length is treated as a paste.
+    const ie = e as InputEvent;
+    const inserted = (ie.data ?? '').trim();
+    const pasted =
+      ie.inputType === 'insertFromPaste' ||
+      (inserted.length >= 8 && /\s/.test(inserted)) || // several words in one go
+      (!ie.data && input.value.length - lastLen >= 20);
+    lastLen = input.value.length;
+    if (places && places.length > 1 && pasted) {
+      lastLen = 0;
+      return addList(places);
     }
+    listRow = places ? { kind: 'list', places } : null;
     build(q);
   });
 
   // Pasting several lines (or a comma list) adds every place at once.
   input.addEventListener('paste', (e) => {
-    const text = e.clipboardData?.getData('text') ?? '';
-    const parts = splitPlaceList(text);
-    if (parts.length < 2) return;
+    const places = asList(e.clipboardData?.getData('text') ?? '');
+    if (!places || places.length < 2) return;
     e.preventDefault();
-    input.value = '';
-    items = [];
-    render();
-    addPlaceList(parts);
+    lastLen = 0;
+    addList(places);
   });
 
   input.addEventListener('keydown', (e) => {
@@ -188,15 +239,7 @@ export function initSearch() {
     const pos = sel.indexOf(active);
     if (e.key === 'ArrowDown') active = sel[Math.min(sel.length - 1, pos + 1)] ?? active;
     else if (e.key === 'ArrowUp') active = sel[Math.max(0, pos - 1)] ?? active;
-    else if (e.key === 'Enter' && splitPlaceList(input.value).length > 1) {
-      e.preventDefault();
-      const parts = splitPlaceList(input.value);
-      input.value = '';
-      items = [];
-      render();
-      addPlaceList(parts);
-      return;
-    } else if (e.key === 'Enter' && items[active]) {
+    else if (e.key === 'Enter' && items[active]) {
       e.preventDefault();
       activate(items[active]);
       return;
@@ -211,8 +254,12 @@ export function initSearch() {
   input.addEventListener('focus', () => items.length && render());
 }
 
-/** Append places in order; names not in the offline list are looked up online (≤ 1 request / second). */
-async function addPlaceList(names: string[]) {
+/**
+ * Append places in order; names not in the offline list are looked up online
+ * (≤ 1 request / second). Each leg uses the place's mode, or flies by default.
+ */
+async function addPlaceList(list: PlaceItem[]) {
+  const names = list.map((p) => p.name);
   const found: (GeoResult | null)[] = names.map((n) => resolvePlaceOffline(n));
   const missing = names.filter((_, i) => !found[i]);
   if (missing.length) toast(`Looking up ${missing.length} place${missing.length === 1 ? '' : 's'} online…`, 4000);
@@ -224,17 +271,14 @@ async function addPlaceList(names: string[]) {
       found[i] = null;
     }
   }
-  const places = found.filter((r): r is GeoResult => !!r);
+  const places = found.flatMap((r, i) => (r ? [{ r, mode: list[i].mode ?? 'air' }] : []));
   if (places.length) {
     store.update(
       (p) => {
-        for (const r of places) {
+        for (const { r, mode } of places) {
           const w = makeWaypoint({ name: r.name, lng: r.lng, lat: r.lat });
           const last = p.waypoints[p.waypoints.length - 1];
-          if (last) {
-            const prevMode = p.waypoints.length > 1 ? p.segments[p.waypoints[p.waypoints.length - 2].id]?.mode : undefined;
-            p.segments[last.id] = makeSegment(last, w, prevMode ?? 'air');
-          }
+          if (last) p.segments[last.id] = makeSegment(last, w, mode);
           p.waypoints.push(w);
         }
       },
