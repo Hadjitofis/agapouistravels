@@ -54,6 +54,8 @@ export interface VideoSettings {
   showFuturePath: boolean;
   /** Keep the route hidden while travelling and reveal it in the final overview. */
   routeAtEnd: boolean;
+  /** Line colour chosen for each way of travel; new legs of that type use it. */
+  modeColors: Partial<Record<TransportMode, string>>;
   showStats: boolean;
   labelTheme: 'light' | 'dark';
   bitrateMbps: number;

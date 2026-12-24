@@ -1980,3 +1980,50 @@ dialog::backdrop {
   flex: 1;
   min-width: 0;
 }
+
+/* colour per way of travel */
+.apply-type {
+  margin-top: 8px;
+}
+
+.apply-type .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid rgba(29, 33, 36, 0.25);
+}
+
+.mode-colors {
+  margin-top: 16px;
+}
+
+.mode-color-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.mode-color-row:first-of-type {
+  border-top: 0;
+}
+
+.mc-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.swatches.small {
+  gap: 4px;
+}
+
+.swatches.small .swatch {
+  width: 20px;
+  height: 20px;
+}

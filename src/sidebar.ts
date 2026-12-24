@@ -14,7 +14,7 @@ import {
 } from './geocode';
 import { defaultVia, formatDistance } from './geo';
 import { icon } from './icons';
-import { COLOR_PRESETS, DEFAULT_WIDTH, MAP_STYLES, MODE_INFO, makeSegment, makeWaypoint, store } from './state';
+import { COLOR_PRESETS, DEFAULT_WIDTH, MAP_STYLES, MODE_INFO, makeSegment, makeWaypoint, modeColor, setModeColor, store } from './state';
 import type { GeoResult, Project, Segment, TransportMode, VideoSettings } from './types';
 
 export type RouteStatus = 'loading' | 'ok' | 'fallback' | undefined;
@@ -591,7 +591,7 @@ function legRow(p: Project, seg: Segment, hooks: SidebarHooks): HTMLElement {
           onclick: () =>
             set((s) => {
               s.mode = m;
-              s.color = MODE_INFO[m].color;
+              s.color = modeColor(m);
               s.dashed = MODE_INFO[m].dashed;
               if (s.pathSource === 'custom' && !s.track) s.pathSource = 'auto';
               if (m === 'sea' && !s.via.length && toWp) s.via = [defaultVia([fromWp.lng, fromWp.lat], [toWp.lng, toWp.lat])];
@@ -621,6 +621,22 @@ function legRow(p: Project, seg: Segment, hooks: SidebarHooks): HTMLElement {
       h('input', { type: 'color', value: seg.color, onchange: (e: Event) => set((s) => (s.color = (e.target as HTMLInputElement).value), true) }),
     ),
   );
+
+  const sameType = Object.values(p.segments).filter((sg) => sg.mode === seg.mode && p.waypoints.some((w, i) => w.id === sg.fromId && i < p.waypoints.length - 1));
+  const applyType =
+    seg.mode !== 'jump'
+      ? h(
+          'button',
+          {
+            class: 'small-btn apply-type',
+            type: 'button',
+            title: `New ${MODE_INFO[seg.mode].label.toLowerCase()} legs will use this colour too`,
+            onclick: () => setModeColor(seg.mode, seg.color),
+          },
+          h('span', { class: 'dot', style: `background:${seg.color}` }),
+          sameType.length > 1 ? `Use for every ${MODE_INFO[seg.mode].label.toLowerCase()} leg (${sameType.length})` : `Use for every ${MODE_INFO[seg.mode].label.toLowerCase()} leg`,
+        )
+      : null;
 
   const toggle = (options: [string, string][], current: string, onPick: (v: string) => void) =>
     h(
@@ -680,6 +696,7 @@ function legRow(p: Project, seg: Segment, hooks: SidebarHooks): HTMLElement {
           {},
           h('div', { class: 'ed-label' }, 'Line'),
           swatches,
+          applyType,
           h(
             'div',
             { class: 'row', style: 'margin-top:10px' },
@@ -788,14 +805,20 @@ function routeLinesSection(section: (title: string, sub: string | null, ...body:
       { structural },
     );
   const widthVal = h('span', { class: 'val' }, `${width}px`);
+  const usedModes = MODES.filter((m) => m !== 'jump' && current.some((sg) => sg.mode === m));
+  /** One colour for everything, remembered for new legs of every type. */
+  const paintAll = (c: string) =>
+    store.update(
+      (p) => {
+        p.settings.modeColors = Object.fromEntries(MODES.filter((m) => m !== 'jump').map((m) => [m, c]));
+        for (const sg of Object.values(p.segments)) if (sg.mode !== 'jump') sg.color = c;
+      },
+      { structural: true },
+    );
   return section(
     'Route lines',
-    current.length ? 'Changes every leg. To colour one leg on its own, open it in Your trip.' : 'Add a few stops first, then pick a colour for the whole route.',
-    h(
-      'div',
-      { class: 'ed-label' },
-      'Colour',
-    ),
+    current.length ? 'Colour the whole route, or each way of travel. To colour one leg on its own, open it in Your trip.' : 'Add a few stops first, then pick a colour for the whole route.',
+    h('div', { class: 'ed-label' }, 'Every leg'),
     h(
       'div',
       { class: 'swatches' },
@@ -805,23 +828,68 @@ function routeLinesSection(section: (title: string, sub: string | null, ...body:
           style: `background:${c}`,
           title: c,
           'aria-label': `Colour every leg ${c}`,
-          onclick: () => setAll((sg) => (sg.color = c)),
+          onclick: () => paintAll(c),
         }),
       ),
       h(
         'label',
         { class: `swatch swatch-custom${shared && !COLOR_PRESETS.includes(shared) ? ' on' : ''}`, title: 'Pick any colour' },
-        h('input', { type: 'color', value: shared ?? '#540b0e', onchange: (e: Event) => setAll((sg) => (sg.color = (e.target as HTMLInputElement).value)) }),
+        h('input', { type: 'color', value: shared ?? '#540b0e', onchange: (e: Event) => paintAll((e.target as HTMLInputElement).value) }),
       ),
     ),
+    usedModes.length
+      ? h(
+          'div',
+          { class: 'mode-colors' },
+          h('div', { class: 'ed-label' }, 'By way of travel'),
+          ...usedModes.map((m) => {
+            const cs = new Set(current.filter((sg) => sg.mode === m).map((sg) => sg.color.toLowerCase()));
+            const now = cs.size === 1 ? [...cs][0] : null;
+            return h(
+              'div',
+              { class: 'mode-color-row' },
+              h('span', { class: 'mc-name' }, icon(MODE_INFO[m].icon, 15), MODE_INFO[m].label),
+              h(
+                'div',
+                { class: 'swatches small' },
+                ...COLOR_PRESETS.map((c) =>
+                  h('button', {
+                    class: `swatch${now === c ? ' on' : ''}`,
+                    style: `background:${c}`,
+                    title: c,
+                    'aria-label': `Every ${MODE_INFO[m].label} leg ${c}`,
+                    onclick: () => setModeColor(m, c),
+                  }),
+                ),
+                h(
+                  'label',
+                  { class: `swatch swatch-custom${now && !COLOR_PRESETS.includes(now) ? ' on' : ''}`, title: 'Pick any colour' },
+                  h('input', { type: 'color', value: now ?? MODE_INFO[m].color, onchange: (e: Event) => setModeColor(m, (e.target as HTMLInputElement).value) }),
+                ),
+              ),
+            );
+          }),
+        )
+      : null,
     h(
       'div',
       { class: 'row', style: 'margin:10px 0 14px' },
       h(
         'button',
-        { class: 'small-btn', type: 'button', onclick: () => setAll((sg) => (sg.color = MODE_INFO[sg.mode].color)) },
+        {
+          class: 'small-btn',
+          type: 'button',
+          onclick: () =>
+            store.update(
+              (p) => {
+                p.settings.modeColors = {};
+                for (const sg of Object.values(p.segments)) sg.color = MODE_INFO[sg.mode].color;
+              },
+              { structural: true },
+            ),
+        },
         icon('Palette', 14),
-        ' A colour for each way of travel',
+        ' Reset to the default colours',
       ),
     ),
     h('div', { class: 'ed-label' }, 'Thickness'),

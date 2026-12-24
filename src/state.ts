@@ -71,6 +71,7 @@ export const DEFAULT_SETTINGS: VideoSettings = {
   showLabels: true,
   showFuturePath: false,
   routeAtEnd: false,
+  modeColors: {},
   showStats: true,
   labelTheme: 'light',
   bitrateMbps: 12,
@@ -86,6 +87,25 @@ export function makeWaypoint(p: Partial<Waypoint> & { lng: number; lat: number; 
   };
 }
 
+/** The project's chosen colour per way of travel (kept in sync by normalize). */
+let modeColorOverrides: Partial<Record<TransportMode, string>> = {};
+
+/** Line colour for a new leg of this type: the trip's choice, else the default. */
+export function modeColor(mode: TransportMode): string {
+  return modeColorOverrides[mode] ?? MODE_INFO[mode].color;
+}
+
+/** Colour every leg of one type, and remember it for new legs of that type. */
+export function setModeColor(mode: TransportMode, color: string) {
+  store.update(
+    (p) => {
+      p.settings.modeColors = { ...p.settings.modeColors, [mode]: color };
+      for (const sg of Object.values(p.segments)) if (sg.mode === mode) sg.color = color;
+    },
+    { structural: true },
+  );
+}
+
 /** Default route line thickness, in video pixels at 1080p. */
 export const DEFAULT_WIDTH = 1.75;
 
@@ -94,7 +114,7 @@ export function makeSegment(from: Waypoint, to: Waypoint | undefined, mode: Tran
   return {
     fromId: from.id,
     mode,
-    color: info.color,
+    color: modeColor(mode),
     width: DEFAULT_WIDTH,
     dashed: info.dashed,
     duration: 2,
@@ -120,6 +140,10 @@ function demoProject(): Project {
 
 /** Make any partial / older project well-formed. */
 export function normalize(p: Partial<Project>): Project {
+  const chosen = (p.settings as Partial<VideoSettings> | undefined)?.modeColors ?? {};
+  modeColorOverrides = Object.fromEntries(
+    Object.entries(chosen).filter(([m, c]) => m in MODE_INFO && typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)),
+  );
   const waypoints = (p.waypoints ?? [])
     .filter((w) => Number.isFinite(w?.lng) && Number.isFinite(w?.lat))
     // v3 halved the stay at each stop; older saved trips are halved too.
@@ -164,6 +188,7 @@ export function normalize(p: Partial<Project>): Project {
   settings.speed = Math.max(SPEED_MIN, Math.min(SPEED_MAX, +settings.speed || 1));
   // v5: lines are drawn while travelling again by default.
   if ((p.version ?? 1) < 5) settings.routeAtEnd = false;
+  settings.modeColors = { ...modeColorOverrides };
   return { version: 5, waypoints, segments, settings };
 }
 
