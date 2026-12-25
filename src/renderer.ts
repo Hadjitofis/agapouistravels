@@ -95,7 +95,9 @@ export class Renderer {
   private lastFrame: Frame | null = null;
   private targetWidth = 1920;
   private styleReady = false;
-  private lineOpacity = 1;
+  private lineAlpha = 1;
+  private staticVis: 'visible' | 'none' = 'visible';
+  private overlayLines: { pts: LngLat[]; color: string; width: number; dashed: boolean }[] = [];
   /** Called after style (re)load so the app can redraw. */
   onStyleReady: () => void = () => {};
 
@@ -209,7 +211,7 @@ export class Renderer {
       });
     }
     this.staticKey = '';
-    this.lineOpacity = 1;
+    this.staticVis = 'visible';
     this.styleReady = true;
     this.onStyleReady();
   }
@@ -247,30 +249,33 @@ export class Renderer {
         if (p >= 1) done.push(i);
         else if (p > 0) active = i;
       });
-      if (reveal !== this.lineOpacity) {
-        this.lineOpacity = reveal;
-        this.map.setPaintProperty('trip-static-casing', 'line-opacity', 0.85 * reveal);
-        this.map.setPaintProperty('trip-static-solid', 'line-opacity', reveal);
-        this.map.setPaintProperty('trip-static-dashed', 'line-opacity', reveal);
-      }
-      const key = done.join(',');
-      if (key !== this.staticKey) {
-        this.staticKey = key;
+      // While playing or exporting, every route line is drawn on the overlay:
+      // it changes from frame to frame, and the overlay draws instantly,
+      // whereas updating a map source costs a worker round trip. The editor
+      // (no frame) shows the whole route with the map's own layers.
+      if (this.staticKey !== 'all') {
+        this.staticKey = 'all';
+        const all = segs.map((sg, i) => (sg.seg.mode === 'jump' ? -1 : i)).filter((i) => i >= 0);
         (this.map.getSource('trip-static') as GeoJSONSource | undefined)?.setData({
           type: 'FeatureCollection',
-          features: done.map((i) => lineFeature(segs[i].path.pts, segs[i].seg.color, segs[i].seg.width, segs[i].seg.dashed)),
+          features: all.map((i) => lineFeature(segs[i].path.pts, segs[i].seg.color, segs[i].seg.width, segs[i].seg.dashed)),
         });
       }
-      (this.map.getSource('trip-active') as GeoJSONSource | undefined)?.setData(
-        active >= 0 && frame
-          ? {
-              type: 'FeatureCollection',
-              features: [
-                lineFeature(segs[active].path.slice(frame.progress[active]), segs[active].seg.color, segs[active].seg.width, segs[active].seg.dashed),
-              ],
-            }
-          : EMPTY,
-      );
+      // Hiding a layer is instant (no worker round trip), unlike new data.
+      const vis = frame ? 'none' : 'visible';
+      if (vis !== this.staticVis) {
+        this.staticVis = vis;
+        for (const id of ['trip-static-casing', 'trip-static-solid', 'trip-static-dashed']) this.map.setLayoutProperty(id, 'visibility', vis);
+      }
+      this.lineAlpha = reveal;
+      this.overlayLines = frame
+        ? [
+            ...done.map((i) => ({ pts: segs[i].path.pts, color: segs[i].seg.color, width: segs[i].seg.width, dashed: segs[i].seg.dashed })),
+            ...(active >= 0
+              ? [{ pts: segs[active].path.slice(frame.progress[active]), color: segs[active].seg.color, width: segs[active].seg.width, dashed: segs[active].seg.dashed }]
+              : []),
+          ]
+        : [];
     }
 
     if (frame && driveCamera) {
@@ -304,6 +309,43 @@ export class Renderer {
     const dark = s.labelTheme === 'dark';
     const ink = dark ? '#ffffff' : '#1b1f2a';
     const card = dark ? 'rgba(22,24,31,0.92)' : 'rgba(255,255,255,0.96)';
+
+    // --- route lines while playing (same look as the map's route layers) ---
+    if (frame && this.overlayLines.length && this.lineAlpha > 0) {
+      ctx.save();
+      ctx.globalAlpha = this.lineAlpha;
+      ctx.lineJoin = 'round';
+      const paths = this.overlayLines.map((ln) => {
+        const path = new Path2D();
+        let last: { x: number; y: number } | null = null;
+        ln.pts.forEach((p, i) => {
+          const q = this.map.project(p as [number, number]);
+          // Skip points closer than half a pixel to the last one drawn.
+          if (last && i < ln.pts.length - 1 && Math.abs(q.x - last.x) + Math.abs(q.y - last.y) < 0.5) return;
+          if (last) path.lineTo(q.x, q.y);
+          else path.moveTo(q.x, q.y);
+          last = q;
+        });
+        return path;
+      });
+      // Casings first (like the map's casing layer), then the coloured lines.
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+      this.overlayLines.forEach((ln, i) => {
+        if (ln.dashed || ln.pts.length < 2) return;
+        ctx.lineWidth = ln.width + 2;
+        ctx.stroke(paths[i]);
+      });
+      this.overlayLines.forEach((ln, i) => {
+        if (ln.pts.length < 2) return;
+        ctx.lineCap = ln.dashed ? 'butt' : 'round';
+        ctx.setLineDash(ln.dashed ? [2 * ln.width, 1.6 * ln.width] : []);
+        ctx.strokeStyle = ln.color;
+        ctx.lineWidth = ln.width;
+        ctx.stroke(paths[i]);
+      });
+      ctx.restore();
+    }
 
     // --- stops & labels ---
     this.timeline.stops.forEach((st, i) => {
@@ -468,6 +510,23 @@ export class Renderer {
   }
 
   /** Resolve once tiles for the current camera are loaded (or after `timeout` ms). */
+  /**
+   * Draw one export frame. When every tile it needs is already loaded this is
+   * fully synchronous; only frames that reveal new map areas wait for tiles.
+   */
+  async prepareFrame(frame: Frame, timeout = 2500): Promise<void> {
+    this.render(frame);
+    this.map.redraw();
+    if (this.map.areTilesLoaded()) return;
+    // Some map tiles for this view are still loading: wait for just those.
+    const until = performance.now() + timeout;
+    while (!this.map.areTilesLoaded() && performance.now() < until) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    this.map.redraw();
+    this.drawOverlay(frame);
+  }
+
   async settle(timeout = 3000): Promise<void> {
     const m = this.map;
     await new Promise<void>((resolve) => {

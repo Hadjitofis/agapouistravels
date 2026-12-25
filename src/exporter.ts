@@ -123,7 +123,7 @@ export async function recordFramePerfect(
     format: container === 'mp4' ? new mb.Mp4OutputFormat({ fastStart: 'in-memory' }) : new mb.WebMOutputFormat(),
     target: new mb.BufferTarget(),
   });
-  const source = new mb.CanvasSource(canvas, { codec, bitrate, keyFrameInterval: 2 });
+  const source = new mb.CanvasSource(canvas, { codec, bitrate, keyFrameInterval: 2, latencyMode: 'realtime' });
   output.addVideoTrack(source, { frameRate: s.fps });
   await output.start();
 
@@ -132,9 +132,7 @@ export async function recordFramePerfect(
     for (let i = 0; i <= total; i++) {
       if (job.signal.aborted) throw new DOMException('Aborted', 'AbortError');
       const t = i / s.fps;
-      renderer.render(tl.frameAt(t));
-      await renderer.settle(i === 0 ? 6000 : 2500);
-      renderer.map.redraw();
+      await renderer.prepareFrame(tl.frameAt(t), i === 0 ? 6000 : 2500);
       renderer.composite(ctx, size.width, size.height);
       await source.add(t, 1 / s.fps);
       job.onProgress(i / total, `Rendering frame ${i} / ${total} (${codec.toUpperCase()})`);
@@ -179,7 +177,67 @@ async function loadFFmpeg(onProgress: (f: number, m: string) => void) {
   return ffmpegPromise;
 }
 
+/**
+ * Re-encode a recording to MP4/H.264 with the browser's own (usually hardware)
+ * video encoder. Returns null when the browser can't, so the caller can fall
+ * back to ffmpeg.wasm.
+ */
+async function convertWithWebCodecs(input: Blob, s: VideoSettings, job: ExportJob): Promise<ExportResult | null> {
+  if (!supportsWebCodecs()) return null;
+  const mb = await import('mediabunny');
+  if (!(await mb.canEncodeVideo('avc', { bitrate: s.bitrateMbps * 1_000_000 }).catch(() => false))) return null;
+  const conv = await mb.Conversion.init({
+    input: new mb.Input({ source: new mb.BlobSource(input), formats: mb.ALL_FORMATS }),
+    output: new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new mb.BufferTarget() }),
+    video: { codec: 'avc', bitrate: s.bitrateMbps * 1_000_000, forceTranscode: true },
+    audio: { discard: true },
+  });
+  if (!conv.isValid) return null;
+  conv.onProgress = (p) => job.onProgress(p, `Converting to MP4… ${Math.round(p * 100)}%`);
+  const abort = () => void conv.cancel();
+  job.signal.addEventListener('abort', abort);
+  try {
+    job.onProgress(0, 'Converting to MP4…');
+    await conv.execute();
+  } catch (e) {
+    if (job.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+    throw e;
+  } finally {
+    job.signal.removeEventListener('abort', abort);
+  }
+  const buf = (conv.output.target as InstanceType<typeof mb.BufferTarget>).buffer!;
+  return { blob: new Blob([buf], { type: 'video/mp4' }), ext: 'mp4' };
+}
+
+/**
+ * MediaRecorder WebM files have no duration in their header, so players can't
+ * show a length or seek. Rewrite the container (no re-encoding) to fix that.
+ */
+export async function fixWebmDuration(res: ExportResult): Promise<ExportResult> {
+  if (res.ext !== 'webm') return res;
+  try {
+    const mb = await import('mediabunny');
+    const conv = await mb.Conversion.init({
+      input: new mb.Input({ source: new mb.BlobSource(res.blob), formats: mb.ALL_FORMATS }),
+      output: new mb.Output({ format: new mb.WebMOutputFormat(), target: new mb.BufferTarget() }),
+    });
+    if (!conv.isValid) return res;
+    await conv.execute();
+    const buf = (conv.output.target as InstanceType<typeof mb.BufferTarget>).buffer!;
+    return { blob: new Blob([buf], { type: 'video/webm' }), ext: 'webm' };
+  } catch {
+    return res; // the original recording still plays
+  }
+}
+
 export async function convertToMp4(input: Blob, s: VideoSettings, job: ExportJob): Promise<ExportResult> {
+  try {
+    const fast = await convertWithWebCodecs(input, s, job);
+    if (fast) return fast;
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') throw e;
+    console.warn('[export] WebCodecs conversion failed, using ffmpeg.wasm', e);
+  }
   const ff = await loadFFmpeg(job.onProgress);
   const onProg = ({ progress }: { progress: number }) =>
     job.onProgress(Math.max(0, Math.min(1, progress)), `Converting to MP4… ${Math.round(progress * 100)}%`);

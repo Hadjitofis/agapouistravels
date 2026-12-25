@@ -179,10 +179,13 @@ export function buildTimeline(
 
   function cameraAt(time: number, segIndex: number, p: number): Camera {
     if (s.camera === 'overview' || !stops.length) return overview;
-    const introSplit = intro * 0.45;
+    // The video opens on the first stop (a little wider, gently pushing in)
+    // rather than on the overview, so the trip isn't given away up front;
+    // the whole route is only seen when the camera pulls back at the end.
     if (time < intro) {
-      if (time < introSplit) return overview;
-      return mixCam(overview, stopCams[0], easeInOut((time - introSplit) / (intro - introSplit)));
+      const first = stopCams[0];
+      const wide: Camera = { ...first, zoom: Math.max(0, first.zoom - 0.6) };
+      return mixCam(wide, first, easeInOut(clamp01(time / intro)));
     }
     if (time >= tripEnd) {
       const k = clamp01((time - tripEnd) / pullBack);

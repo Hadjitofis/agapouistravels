@@ -6,6 +6,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { $, h, toast } from './dom';
 import {
   convertToMp4,
+  fixWebmDuration,
   download,
   recordFramePerfect,
   recordRealtime,
@@ -754,7 +755,7 @@ $('#export-start').addEventListener('click', () => {
       return recordFramePerfect(renderer, timeline, s, size, (fd.get('container') as 'mp4' | 'webm') ?? 'mp4', job);
     }
     if (fd.get('warm')) await warmTiles(renderer, timeline, job);
-    const res = await recordRealtime(renderer, timeline, s, size, job);
+    const res = await fixWebmDuration(await recordRealtime(renderer, timeline, s, size, job));
     if (fd.get('mp4') && res.ext !== 'mp4') {
       showResult(res); // keep the WebM available even if conversion fails
       return convertToMp4(res.blob, s, job);
